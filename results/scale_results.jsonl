@@ -1,0 +1,6 @@
+{"K": 64, "total_cells": 5221, "build_s": 0.0415, "solve_s": 4.0812, "iters": 150, "peak_mib": 212.37}
+{"K": 128, "total_cells": 22753, "build_s": 0.0798, "solve_s": 14.0604, "iters": 250, "peak_mib": 211.97}
+{"K": 256, "total_cells": 92891, "build_s": 0.1573, "solve_s": 74.8394, "iters": 600, "peak_mib": 211.36}
+{"K": 512, "total_cells": 386453, "build_s": 0.3221, "solve_s": 295.9551, "iters": 1000, "peak_mib": 218.49}
+{"K": 768, "total_cells": 1024973, "build_s": 0.4645, "solve_s": 1344.5656, "iters": 2550, "peak_mib": 266.42}
+{"K": 1024, "total_cells": 2334192, "build_s": 0.5753, "solve_s": 2471.6511, "iters": 2800, "peak_mib": 370.56}

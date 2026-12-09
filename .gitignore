@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+
+# Virtual environments
+venv/
+.venv/
+env/
+
+# Logs and local temp files
+*.log
+.tmp/
+
+# Large raw data, not redistributed. Recreate with data/download_data.py
+data/accepted_full.csv
+data/accepted_full.csv.gz
+data/LoanStats*.csv
+data/loan_raw.csv
+data/loans_subset_raw.pkl
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
