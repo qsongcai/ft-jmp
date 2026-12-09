@@ -1,0 +1,13 @@
+dataset,epsilon,delta,seeds,ft_mean_l1,qp_spotcheck_l1,simplex_mean_l1,ft_qp_spotcheck_diff
+adult,0.1,1e-09,1001-1010,0.33265,infeasible_explicit,0.37038,infeasible_explicit
+adult,1.0,1e-09,1001-1010,0.06149,infeasible_explicit,0.07772,infeasible_explicit
+adult,4.0,1e-09,1001-1010,0.01999,infeasible_explicit,0.02432,infeasible_explicit
+loans128,0.1,1e-09,1001-1010,0.36257,infeasible_explicit,0.38047,infeasible_explicit
+loans128,1.0,1e-09,1001-1010,0.05453,infeasible_explicit,0.07044,infeasible_explicit
+loans128,4.0,1e-09,1001-1010,0.01801,infeasible_explicit,0.02231,infeasible_explicit
+uniform,0.1,1e-09,1001-1010,0.10650,0.08017,0.10650,5.68e-13
+uniform,1.0,1e-09,1001-1010,0.03331,0.03345,0.03331,5.12e-13
+uniform,4.0,1e-09,1001-1010,0.01700,0.01669,0.01700,6.25e-13
+skewed,0.1,1e-09,1001-1010,0.21683,0.21661,0.23278,8.21e-06
+skewed,1.0,1e-09,1001-1010,0.05668,0.05682,0.05756,5.08e-07
+skewed,4.0,1e-09,1001-1010,0.01639,0.01708,0.01642,3.18e-12

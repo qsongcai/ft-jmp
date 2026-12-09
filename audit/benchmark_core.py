@@ -101,31 +101,49 @@ def run_explicit_qp(cols, domain, workload, tables, solver_name):
 
 
 def run_dykstra(cols, domain, workload, tables):
-    t0 = time.perf_counter()
-    model = ExplicitModel(cols, domain, workload, T)
-    qv = model.flatten(tables)
-    A = model.A.toarray()
-    # affine projection via pseudoinverse, redundancy tolerated
-    AAt_pinv = np.linalg.pinv(A @ A.T)
+    """Matrix-free Dykstra: the same Helmert operators with no momentum and no
+    restart. This is the plain dual fixed-point iteration, stopped with the same
+    primal-movement rule used by the restarted APG so both are measured at the
+    same tolerance. No constraint matrix or pseudoinverse is built.
+    """
+    solver = FTJMP(cols, domain, workload)
+    ay = solver.adjoint(tables)
+    eta = {C: np.zeros_like(t) for C, t in tables.items()}
+    max_iter = 50000
+    rel = 1e-7
+    check_every = 50
 
-    def p_affine(y):
-        return y - A.T @ (AAt_pinv @ (A @ y - model.b))
+    def x_from_eta(point):
+        ad = solver.adjoint(point)
+        coords = {frozenset(): np.array([T])}
+        for S in solver.blocks:
+            if S != frozenset():
+                coords[S] = (ad[S] + ay[S]) / solver.w[S]
+        return coords
 
-    build = time.perf_counter() - t0
-    x = qv.copy()
-    correction = np.zeros_like(qv)
     t0 = time.perf_counter()
+    prev_mu = None
     it = 0
-    for it in range(1, 50000):
-        y = p_affine(x + correction)
-        correction = x + correction - y
-        x = np.maximum(y, 0.0)
-        res = model.primal_residuals(x)
-        if (res["max_equality_residual"] < 1e-10
-                and res["max_nonneg_violation"] < 1e-10):
-            break
+    for it in range(1, max_iter + 1):
+        x = x_from_eta(eta)
+        mu = solver.forward(x)
+        # plain fixed point, no momentum and no restart
+        eta = {C: np.clip(eta[C] - mu[C], 0.0, None) for C in workload}
+
+        if it % check_every == 0:
+            scale = max(np.max(np.abs(mu[C])) for C in workload) + 1.0
+            feas = min(np.min(mu[C]) for C in workload)
+            if prev_mu is not None:
+                pmove = max(np.max(np.abs(mu[C] - prev_mu[C]))
+                            for C in workload)
+                if pmove <= rel * scale and feas >= -rel * scale:
+                    break
+            prev_mu = mu
+
+    x = x_from_eta(eta)
+    z = solver.forward(x)
     solve = time.perf_counter() - t0
-    return model.unflatten(x), it, build, solve
+    return z, it, 0.0, solve
 
 
 METHODS = {

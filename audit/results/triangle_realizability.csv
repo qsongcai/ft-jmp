@@ -1,0 +1,4 @@
+check,interval_test,lp_test
+anti_correlated,False,False
+uniform,True,True
+random_2000_agreement,2000/2000,

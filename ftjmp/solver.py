@@ -93,8 +93,19 @@ class FTJMP:
         return out
 
     def solve(self, y, T, max_iter=50000, tol=1e-10, verbose=False, tau=0.0,
-              primal_stop=True, check_every=50, rel=1e-7):
-        """Restarted dual APG. y is the IVW table group, returns the FT-JMP table group."""
+              primal_stop=True, check_every=50, rel=1e-7, return_eta=False):
+        """Restarted dual APG. y is the IVW table group, returns the FT-JMP table group.
+
+        When T == 0, non-negativity and the per-table total force every cell to
+        zero, so the all-zero table is returned directly without optimization.
+        When return_eta is True, the final non-negativity multipliers are
+        returned as a third output for the independent certificate.
+        """
+        if T == 0.0:
+            mu = {C: np.zeros_like(t) for C, t in y.items()}
+            eta0 = {C: np.zeros_like(t) for C, t in y.items()}
+            return (mu, 0, eta0) if return_eta else (mu, 0)
+
         eta = {C: np.zeros_like(y[C]) for C in self.workload}
         v = {C: z.copy() for C, z in eta.items()}
         t = 1.0
@@ -148,4 +159,6 @@ class FTJMP:
 
         x = x_from_eta(eta)
         mu = self.forward(x)
+        if return_eta:
+            return mu, k + 1, eta
         return mu, k + 1

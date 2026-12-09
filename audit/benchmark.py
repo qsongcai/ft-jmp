@@ -47,9 +47,9 @@ def main():
                 res["kind"] = "measured"
                 rows.append(res)
 
-    fields = ["kind", "structure", "n_attr", "method", "cells", "iters",
-              "build_s", "solve_s", "total_wall_s", "per_iter_ms", "peak_mib",
-              "equality_residual", "nonneg_violation", "objective"]
+    fields = ["kind", "structure", "n_attr", "method", "status", "cells",
+              "iters", "build_s", "solve_s", "total_wall_s", "per_iter_ms",
+              "peak_mib", "equality_residual", "nonneg_violation", "objective"]
     os.makedirs(AUDIT_RESULTS, exist_ok=True)
     with open(AUDIT_RESULTS / "method_comparison.csv", "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=fields)

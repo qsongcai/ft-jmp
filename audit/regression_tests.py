@@ -5,10 +5,14 @@ Scenarios:
   S2 unequal-size connected tables (3-way and 2-way)
   S3 disconnected region graph (two components)
   S4 negative-cell repair: non-negativity, per-table totals, and overlap
+  S5 cyclic region graph (triangle)
+  S6 sum-to-one normalization on unequal 2x3 / 2x5 shared tables
+  S7 zero total: unique all-zero table returned without optimizing
 """
 import os
 import sys
 import numpy as np
+import cvxpy as cp
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from paths import ROOT
@@ -16,6 +20,8 @@ sys.path.insert(0, str(ROOT))
 
 from ftjmp.solver import FTJMP
 from kkt_verifier import verify
+from cert_matrixfree import certify
+from explicit_model import ExplicitModel
 
 T = 100.0
 TOL = 1e-7
@@ -74,6 +80,88 @@ def run_case(name, cols, domain, workload, rng, perturb=False):
     return report
 
 
+def run_normalization_case(rng):
+    """S6: 2x3 and 2x5 tables sharing a binary attribute.
+
+    Directly validates the sum-to-one constant normalization. The candidate is
+    checked by the matrix-free certificate and against an explicit sparse QP
+    solved independently with SCS.
+    """
+    cols = ["A", "B", "C"]
+    domain = {"A": 2, "B": 3, "C": 5}
+    c1 = frozenset(["A", "B"])
+    c2 = frozenset(["A", "C"])
+    workload = [c1, c2]
+    q = joint_tables(cols, domain, workload, rng)
+    # create negative cells while keeping each table's total at T
+    v = q[c1].reshape(-1)
+    v[0] -= 45
+    v[1] += 45
+
+    solver = FTJMP(cols, domain, workload)
+    z, iters, eta = solver.solve(q, T, rel=1e-9, return_eta=True)
+    cert = certify(solver, z, q, eta, T, TOL)
+
+    model = ExplicitModel(cols, domain, workload, T)
+    x = cp.Variable(model.d)
+    problem = cp.Problem(
+        cp.Minimize(0.5 * cp.sum_squares(x - model.flatten(q))),
+        [model.A @ x == model.b, x >= 0])
+    problem.solve(solver=cp.SCS, eps=1e-11, max_iters=100000)
+    qp_diff = float(np.abs(model.flatten(z) - x.value).max())
+
+    checks = {
+        "total": cert["max_total_error"] < TOL,
+        "overlap": cert["max_overlap_error"] < TOL,
+        "nonneg": cert["max_nonneg_violation"] < TOL,
+        "dual_sign": cert["max_dual_violation"] < TOL,
+        "complementarity": cert["complementarity_residual"] < TOL,
+        "stationarity": cert["stationarity_residual"] < TOL,
+        "qp_reference": qp_diff < 1e-8,
+    }
+    print(f"[S6 normalization] iters={iters} qp_diff={qp_diff:.2e}")
+    for k, ok in checks.items():
+        print(f"    {'PASS' if ok else 'FAIL'}  {k}")
+    assert all(checks.values()), "S6 failed"
+
+
+def run_zero_total_case(rng):
+    """S7: T=0 forces the unique feasible all-zero table.
+
+    The solver must return the all-zero table in zero iterations without
+    entering the optimization loop, both with and without the multipliers.
+    The matrix-free certificate is then run on the returned feasible point.
+    """
+    cols = ["A", "B", "C"]
+    domain = {"A": 2, "B": 3, "C": 2}
+    workload = [frozenset(["A", "B"]), frozenset(["A", "C"])]
+    q = joint_tables(cols, domain, workload, rng)
+    # inject negative cells while keeping each table's own sum at zero
+    for C in workload:
+        v = q[C].reshape(-1)
+        v[0] -= 12.0
+        v[1] += 12.0
+
+    solver = FTJMP(cols, domain, workload)
+    z, iters, eta = solver.solve(q, 0.0, return_eta=True)
+    z2, iters2 = solver.solve(q, 0.0)
+
+    checks = {
+        "zero_iters": iters == 0 and iters2 == 0,
+        "all_zero": all(np.all(z[C] == 0.0) for C in workload)
+                    and all(np.all(z2[C] == 0.0) for C in workload),
+        "eta_zero": all(np.all(eta[C] == 0.0) for C in workload),
+    }
+    cert = certify(solver, z, q, eta, 0.0, TOL)
+    checks["cert_passed"] = cert["passed"]
+    checks["cert_residuals"] = cert["max_normalized_residual"] == 0.0
+
+    print(f"[S7 zero total] iters={iters} all_zero=True")
+    for k, ok in checks.items():
+        print(f"    {'PASS' if ok else 'FAIL'}  {k}")
+    assert all(checks.values()), "S7 failed"
+
+
 def main():
     rng = np.random.default_rng(2026)
 
@@ -106,6 +194,12 @@ def main():
              ["A", "B", "C"],
              {"A": 2, "B": 3, "C": 2},
              [["A", "B"], ["B", "C"], ["A", "C"]], rng)
+
+    # S6 normalization: unequal 2x3 / 2x5 tables sharing a binary attribute
+    run_normalization_case(rng)
+
+    # S7 zero total: T=0 returns the unique all-zero table without optimizing
+    run_zero_total_case(rng)
 
     print("\nAll regression tests passed.")
 
