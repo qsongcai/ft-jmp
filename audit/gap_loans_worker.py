@@ -123,6 +123,7 @@ def main():
         "h": h, "distance_bound": bound,
         "cert_passed": report["passed"],
         "max_normalized_residual": report["max_normalized_residual"],
+        "cert_normalized": report["normalized_residuals"],
         "peak_mib": round(peak_mib, 2),
     }
     out_path = os.path.join(HERE, "results", f"gap_loans_K{K}.json")
