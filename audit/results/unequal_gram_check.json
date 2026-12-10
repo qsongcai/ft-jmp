@@ -1,0 +1,35 @@
+{
+  "gram_diag_max_error": 2.220446049250313e-15,
+  "gram_offdiag_max_abs": 1.8190848288950077e-16,
+  "n_blocks": 8,
+  "n_columns": 24,
+  "n_rows": 42,
+  "block_weights": {
+    "empty": 0.2916666666666667,
+    "a": 0.41666666666666663,
+    "b": 0.875,
+    "c": 0.5,
+    "ab": 1.25,
+    "ac": 0.3333333333333333,
+    "bc": 1.5,
+    "abc": 1.0
+  },
+  "marginalization_max_error": 0.0,
+  "vanishing_block_max_abs": 2.220446049250313e-16,
+  "qp_status": "optimal",
+  "qp_vs_matrixfree_max_abs": 2.9258107048235615e-10,
+  "obj_matrixfree": 8245.928052422203,
+  "obj_qp": 8245.92805242267,
+  "iters_matrixfree": 100,
+  "min_z_matrixfree": -2.6645352591003757e-15,
+  "min_z_qp": 3.2596148002994596e-13,
+  "consistency_residual_matrixfree": 8.526512829121202e-14,
+  "consistency_residual_qp": 8.881784197001252e-14,
+  "table_sizes": {
+    "ab": 6,
+    "bc": 12,
+    "abc": 24
+  },
+  "cells_total": 42,
+  "T": 400.0
+}

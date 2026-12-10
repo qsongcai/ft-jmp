@@ -113,6 +113,7 @@ and use only the committed data and results.
 | Negative mass and no clean threshold | `audit/negative_mass.py` | `audit/results/negative_mass.csv` |
 | Honest scaling and resource use | `make analysis`, `make benchmark` | `audit/results/figures/`, `method_comparison.csv` |
 | Certificate pass rate, utility and Loans | `make cert-utility`, `make cert-loans`, `make cert-all` | `cert_newds_all.pkl`, `cert_loans_K*.json`, `cert_pass_summary.csv` |
+| Block Gram and marginalization on unequal tables | `make gram-check` | `audit/results/unequal_gram_check.json` |
 
 ## Honest limitations
 

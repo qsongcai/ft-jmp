@@ -4,7 +4,7 @@
 
 PYTHON ?= python3
 
-.PHONY: install checksum test qp analysis benchmark e2e cert-utility cert-loans cert-all all
+.PHONY: install checksum test qp analysis benchmark e2e cert-utility cert-loans cert-all gram-check all
 
 install:
 	$(PYTHON) -m pip install -r requirements.txt
@@ -51,5 +51,9 @@ cert-loans:
 # Full certificate suite: 90 new-dataset runs, then the six Loans sizes
 cert-all:
 	bash audit/run_cert_r3.sh
+
+# Explicit unequal-size Gram, marginalization, and QP cross-check
+gram-check:
+	$(PYTHON) audit/unequal_gram_check.py
 
 all: checksum test qp analysis
