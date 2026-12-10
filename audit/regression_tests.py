@@ -8,6 +8,7 @@ Scenarios:
   S5 cyclic region graph (triangle)
   S6 sum-to-one normalization on unequal 2x3 / 2x5 shared tables
   S7 zero total: unique all-zero table returned without optimizing
+  S8 negative total: T=max(N,0)=0, same all-zero table returned
 """
 import os
 import sys
@@ -162,6 +163,45 @@ def run_zero_total_case(rng):
     assert all(checks.values()), "S7 failed"
 
 
+def run_negative_total_case(rng):
+    """S8: T<0 is clipped by T=max(N,0)=0 upstream.
+
+    The noisy total can be negative when the noise realization is far in the
+    left tail. The released interface applies max(N,0), so the solver always
+    receives a nonnegative total; this case checks that a zero total reached
+    this way behaves exactly as in S7, i.e. the all-zero table is returned in
+    zero iterations and the certificate passes with zero residual.
+    """
+    cols = ["A", "B", "C"]
+    domain = {"A": 2, "B": 3, "C": 2}
+    workload = [frozenset(["A", "B"]), frozenset(["A", "C"])]
+    q = joint_tables(cols, domain, workload, rng)
+    for C in workload:
+        v = q[C].reshape(-1)
+        v[2] -= 9.0
+        v[3] += 9.0
+
+    T_noisy = -7.5
+    T = max(T_noisy, 0.0)
+    solver = FTJMP(cols, domain, workload)
+    z, iters, eta = solver.solve(q, T, return_eta=True)
+
+    checks = {
+        "clip_applied": T == 0.0,
+        "zero_iters": iters == 0,
+        "all_zero": all(np.all(z[C] == 0.0) for C in workload),
+        "eta_zero": all(np.all(eta[C] == 0.0) for C in workload),
+    }
+    cert = certify(solver, z, q, eta, T, TOL)
+    checks["cert_passed"] = cert["passed"]
+    checks["cert_residuals"] = cert["max_normalized_residual"] == 0.0
+
+    print(f"[S8 negative total -> T=0] T_noisy={T_noisy} iters={iters} all_zero=True")
+    for k, ok in checks.items():
+        print(f"    {'PASS' if ok else 'FAIL'}  {k}")
+    assert all(checks.values()), "S8 failed"
+
+
 def main():
     rng = np.random.default_rng(2026)
 
@@ -200,6 +240,9 @@ def main():
 
     # S7 zero total: T=0 returns the unique all-zero table without optimizing
     run_zero_total_case(rng)
+
+    # S8 negative total in the release is clipped to T=0 before solving
+    run_negative_total_case(rng)
 
     print("\nAll regression tests passed.")
 

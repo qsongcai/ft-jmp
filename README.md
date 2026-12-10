@@ -114,6 +114,33 @@ and use only the committed data and results.
 | Honest scaling and resource use | `make analysis`, `make benchmark` | `audit/results/figures/`, `method_comparison.csv` |
 | Certificate pass rate, utility and Loans | `make cert-utility`, `make cert-loans`, `make cert-all` | `cert_newds_all.pkl`, `cert_loans_K*.json`, `cert_pass_summary.csv` |
 | Block Gram and marginalization on unequal tables | `make gram-check` | `audit/results/unequal_gram_check.json` |
+| Uniform group: tie for all budgets and seeds | `audit/uniform_seed_check.py` | `audit/results/uniform_seed_check.csv` (30 rows) |
+| Approx-PGM convergence trajectory | shipped data | `audit/results/convergence_trace.csv` |
+
+## Reading the numbers: three runs that are easy to confuse
+
+The manuscript reports several quantities that come from different runs, and
+the tables do not always say so. The mapping is:
+
+- **Certificate run vs resource run (Tables 2 and 8 of the manuscript).** The
+  certificate is evaluated in a fresh subprocess per Loans size at
+  `rel=1e-9`, and the memory figure quoted for that run (`365.62` MiB at
+  `K=1024`, printed as `366`) includes the verifier. The resource measurement
+  is a separate run, reported in the scaling table, that times the solve stages only; its solve-stage peak is
+  `370.56` MiB, printed as `371`. The two numbers are not expected to agree and
+  neither is a correction of the other.
+- **Uniform group (Table 5 of the manuscript).** The `0%` entries are a
+  rounded tie, and the evidence is the thirty transcripts in
+  `audit/results/uniform_seed_check.csv`, not a single seed. All thirty have
+  zero negative cells and zero negative mass, a smallest cell of at least
+  `109.1` against a per-table mean near `355`, a cell-wise maximum difference
+  of `6.25e-13` against the input, and a paired mean difference of at most
+  `1.1e-16`.
+- **Regression suite (`make test`).** The suite covers eight scenarios, S1 to
+  S8. S7 is the zero-total case and S8 is the negative-total case, which the
+  released interface clips through `T=max(N,0)` before calling the solver; both
+  must return the all-zero table in zero iterations with a zero certificate
+  residual.
 
 ## Honest limitations
 
