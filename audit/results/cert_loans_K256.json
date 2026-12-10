@@ -1,0 +1,31 @@
+{
+  "K": 256,
+  "epsilon": 1.0,
+  "seed": 1001,
+  "rel": 1e-09,
+  "n_tables": 256,
+  "total_cells": 92891,
+  "T": 42441.25620832665,
+  "build_s": 0.1463,
+  "solve_s": 91.5168,
+  "verify_s": 0.0687,
+  "iters": 750,
+  "peak_mib_including_verify": 207.68,
+  "threshold": 1e-07,
+  "passed": true,
+  "max_normalized_residual": 5.113462970646309e-09,
+  "normalized_residuals": {
+    "total": 1.2000234636275488e-15,
+    "overlap": 7.0658496359554655e-15,
+    "nonneg": 4.0098083329044144e-16,
+    "dual": -0.0,
+    "complementarity": 5.113462970646309e-09,
+    "stationarity": 1.4253688766976134e-15
+  },
+  "max_total_error": 5.093170329928398e-11,
+  "max_overlap_error": 2.9467628337442875e-10,
+  "max_nonneg_violation": 1.6722623286113958e-11,
+  "max_dual_violation": -0.0,
+  "complementarity_residual": 0.000213253372346787,
+  "stationarity_residual": 5.944400527368998e-11
+}
