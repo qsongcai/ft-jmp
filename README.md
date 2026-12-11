@@ -1,5 +1,6 @@
-# FT-JMP: Fixed-Total Joint Euclidean Projection for AIM+GReM Marginals
+# Joint Euclidean Projection for Nonnegative and Consistent Marginal Tables in Differentially Private Releases
 
+This repository contains the reference implementation of the FT-JMP solver.
 FT-JMP is a post-processing step for the marginal tables produced by the
 AIM+GReM adaptive mechanism. Inverse-variance weighting (IVW) reconstructs
 overlap-consistent tables but does not enforce non-negativity, so the output
@@ -32,7 +33,7 @@ results/                measured transcripts consumed by the analysis scripts
 ```bash
 pip install -r requirements.txt
 python data/download_data.py        # verify committed data checksums
-make test                           # five regression scenarios with KKT checks
+make test                           # eight regression scenarios with KKT checks
 ```
 
 ## Reproduction
@@ -40,7 +41,7 @@ make test                           # five regression scenarios with KKT checks
 The repository is organized in tiers. The first three are fully self-contained
 and use only the committed data and results.
 
-1. Correctness. Five regression scenarios, then an independent high-precision
+1. Correctness. Eight regression scenarios, then an independent high-precision
    QP reference built with CLARABEL and SCS.
 
    ```bash
@@ -86,8 +87,9 @@ and use only the committed data and results.
    make cert-all              # both phases, six Loans sizes
    ```
 
-   Expected: 90 of 90 utility runs pass; all six Loans sizes pass at
-   `rel=1e-9` with a normalized threshold of `10^{-7}`. Results land in
+   Expected: 90 of 90 utility runs pass; all six Loans sizes pass with a
+   normalized threshold of `10^{-7}` (K=768 uses `rel=1e-10`, the others
+   `rel=1e-9`). Results land in
    `audit/results/cert_newds_all.pkl`, `audit/results/cert_loans_K*.json`, and
    the summary file `audit/results/cert_pass_summary.csv`. The Loans subset
    and the 4096-table base workload are not redistributed; see
@@ -122,14 +124,15 @@ and use only the committed data and results.
 The manuscript reports several quantities that come from different runs, and
 the tables do not always say so. The mapping is:
 
-- **Certificate run vs resource run (Tables 2 and 8 of the manuscript).** The
+- **Certificate run vs resource run (Tables 2 and 9 of the manuscript).** The
   certificate is evaluated in a fresh subprocess per Loans size at
-  `rel=1e-9`, and the memory figure quoted for that run (`365.62` MiB at
-  `K=1024`, printed as `366`) includes the verifier. The resource measurement
-  is a separate run, reported in the scaling table, that times the solve stages only; its solve-stage peak is
-  `370.56` MiB, printed as `371`. The two numbers are not expected to agree and
-  neither is a correction of the other.
-- **Uniform group (Table 5 of the manuscript).** The `0%` entries are a
+  `rel=1e-9` (`rel=1e-10` for K=768), and the memory figure quoted for that
+  run (`352.41` MiB at `K=1024`, printed as `352`) includes the verifier. The
+  resource measurement is a separate run, reported in the scaling table, that
+  times the solve stages only; its solve-stage peak is `370.56` MiB, printed
+  as `371`. The two numbers are not expected to agree and neither is a
+  correction of the other.
+- **Uniform group (Table 6 of the manuscript).** The `0%` entries are a
   rounded tie, and the evidence is the thirty transcripts in
   `audit/results/uniform_seed_check.csv`, not a single seed. All thirty have
   zero negative cells and zero negative mass, a smallest cell of at least
@@ -139,8 +142,9 @@ the tables do not always say so. The mapping is:
 - **Regression suite (`make test`).** The suite covers eight scenarios, S1 to
   S8. S7 is the zero-total case and S8 is the negative-total case, which the
   released interface clips through `T=max(N,0)` before calling the solver; both
-  must return the all-zero table in zero iterations with a zero certificate
-  residual.
+  return the all-zero table in zero iterations. S7 is recorded as a direct
+  feasibility certificate because stationarity is not tested on the zero
+  branch, and S8 checks the clipping path.
 
 ## Honest limitations
 
