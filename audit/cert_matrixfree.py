@@ -58,10 +58,14 @@ def certify(solver, z, q, eta, T, threshold=1e-7):
     # 6. stationarity on free directions, matrix-free adjoint. The empty block
     # is the fixed-total equality direction and is excluded; its residual is
     # absorbed by the equality multiplier. When T == 0, non-negativity and the
-    # zero per-table total pin every cell to the origin, so the tangent space
-    # of free directions is the zero space and the condition is vacuous.
+    # zero per-table total pin the unique feasible point to the origin, but the
+    # affine equality set still carries nonzero free directions, so without
+    # constructing multipliers the stationarity condition is not tested and a
+    # direct feasibility certificate is issued instead of a full KKT claim.
+    certificate_type = "kkt"
     if T == 0.0:
-        stationarity = 0.0
+        stationarity = None
+        certificate_type = "direct_feasibility"
     else:
         residual = {C: z[C] - q[C] - eta[C] for C in z}
         adj = solver.adjoint(residual)
@@ -76,14 +80,20 @@ def certify(solver, z, q, eta, T, threshold=1e-7):
     primal_scale = 1.0 + scale_z
     dual_scale = 1.0 + scale_eta
 
+    # The complementarity residual z*eta is measured in squared count units,
+    # so it is normalized by the product of the primal and dual scales, which
+    # gives a dimensionless relative residual consistent with the other five.
     normalized = {
         "total": max_total_error / (1.0 + abs(T)),
         "overlap": max_overlap_error / primal_scale,
         "nonneg": max_nonneg_violation / primal_scale,
         "dual": max_dual_violation / dual_scale,
-        "complementarity": complementarity / primal_scale,
-        "stationarity": stationarity / primal_scale,
+        "complementarity": complementarity / (primal_scale * dual_scale),
+        "stationarity": (None if stationarity is None
+                         else stationarity / primal_scale),
     }
+    norm_values = [v for v in normalized.values() if v is not None]
+    max_normalized = max(norm_values)
 
     report = {
         "n_tables": len(z),
@@ -96,10 +106,11 @@ def certify(solver, z, q, eta, T, threshold=1e-7):
         "max_dual_violation": max_dual_violation,
         "complementarity_residual": complementarity,
         "stationarity_residual": stationarity,
+        "certificate_type": certificate_type,
         "normalized_residuals": normalized,
-        "max_normalized_residual": max(normalized.values()),
+        "max_normalized_residual": max_normalized,
         "threshold": threshold,
-        "passed": bool(max(normalized.values()) <= threshold),
+        "passed": bool(max_normalized <= threshold),
     }
     return report
 
@@ -108,7 +119,8 @@ def print_report(report):
     print("=" * 64)
     print("Matrix-free FT-JMP certificate (solver loop not invoked)")
     print("-" * 64)
-    print(f"tables={report['n_tables']}  cells={report['n_cells']}")
+    print(f"tables={report['n_tables']}  cells={report['n_cells']}  "
+          f"type={report['certificate_type']}")
     print(f"  primal scale max|z|={report['scale_z']:.3e}  "
           f"dual scale max|eta|={report['scale_eta']:.3e}")
     print(f"  per-table total error      : {report['max_total_error']:.3e}")
@@ -117,8 +129,10 @@ def print_report(report):
     print(f"  dual feasibility eta >= 0  : {report['max_dual_violation']:.3e}")
     print(f"  complementarity z*eta      : "
           f"{report['complementarity_residual']:.3e}")
-    print(f"  free-block stationarity    : "
-          f"{report['stationarity_residual']:.3e}")
+    stat = report["stationarity_residual"]
+    print("  free-block stationarity    : "
+          + ("not tested (direct feasibility)" if stat is None
+             else f"{stat:.3e}"))
     print(f"  max normalized residual    : "
           f"{report['max_normalized_residual']:.3e}")
     print(f"  threshold={report['threshold']:.0e}  passed={report['passed']}")

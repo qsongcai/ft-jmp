@@ -156,6 +156,8 @@ def run_zero_total_case(rng):
     cert = certify(solver, z, q, eta, 0.0, TOL)
     checks["cert_passed"] = cert["passed"]
     checks["cert_residuals"] = cert["max_normalized_residual"] == 0.0
+    checks["direct_feasibility"] = (
+        cert["certificate_type"] == "direct_feasibility")
 
     print(f"[S7 zero total] iters={iters} all_zero=True")
     for k, ok in checks.items():

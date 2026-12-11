@@ -26,3 +26,6 @@ data/loans_subset_raw.pkl
 .DS_Store
 .idea/
 .vscode/
+
+# Local old-normalization backups, not for distribution
+audit/results/backup_oldnorm_local/

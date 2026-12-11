@@ -1,18 +1,11 @@
-"""Matrix-free primal-dual gap bound on a Loans size.
+"""Matrix-free primal-dual gap audit on a Loans size.
 
 One fresh subprocess per K, mirroring cert_loans_worker. The dual value and
-the feasibility re-projection use only the closed-form Helmert linear maps
+the Helmert re-projection use only the closed-form Helmert linear maps
 (adjoint, forward, block weights), never the optimization loop and never an
-explicit constraint matrix. The feasibility perturbation h is the sum of two
-measured quantities:
-
-  delta1 = ||zbar - z||, Helmert re-projection onto the equality-feasible
-           affine set with the empty (fixed-total) block held at T;
-  delta2 = 2 ||[-zbar]_+||, non-negativity correction with the polyhedral
-           error bound constant c = 2 (measured worst 1.64 on the small
-           workload, justified by the finite Hoffmann constant).
-
-This matches Appendix A.3 of the manuscript exactly.
+explicit constraint matrix. No distance-to-optimum bound is produced: the
+polyhedral constant that would convert the non-negativity residual into a
+distance is not computed, and the gap and delta1 are reported as diagnostics.
 """
 import json
 import os
@@ -25,13 +18,11 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 sys.path.insert(0, ROOT)
 
-import numpy as np  # noqa: E402
-from ftjmp.solver import FTJMP  # noqa: E402
-from cert_matrixfree import certify  # noqa: E402
-from loans_transcript import run_loans_transcript  # noqa: E402
-from loans_workload import cell_count  # noqa: E402
-
-C_CONST = 2.0
+import numpy as np
+from ftjmp.solver import FTJMP
+from cert_matrixfree import certify
+from loans_transcript import run_loans_transcript
+from loans_workload import cell_count
 
 
 def stack(d_of):
@@ -56,12 +47,7 @@ def dual_value_matrixfree(solver, q, eta, T):
 
 
 def helmert_reproject(solver, z, T):
-    """Equality-feasible re-projection zbar = H (H^T H)^-1 H^T z.
-
-    The empty block coordinate is fixed at T; every other block coordinate is
-    recovered by the adjoint and divided by its H^T H block weight w[S].
-    Matrix-free: only forward and adjoint operators are applied.
-    """
+    """Equality-feasible affine re-projection with the empty block fixed at T."""
     a = solver.adjoint(z)
     xbar = {}
     for S in solver.blocks:
@@ -94,45 +80,38 @@ def main():
     d_eta, _ = dual_value_matrixfree(solver, tr["ivw"], eta, tr["T"])
     gap = f_z - d_eta
 
-    # independent KKT certificate
     report = certify(solver, z, tr["ivw"], eta, tr["T"], threshold)
-    eps_n = float(np.linalg.norm(np.maximum(-zv, 0.0)))
-
-    # Step 1: equality-feasible Helmert re-projection, measured delta1.
-    zbar_tab = helmert_reproject(solver, z, tr["T"])
-    zbar = stack(zbar_tab)
+    zbar = stack(helmert_reproject(solver, z, tr["T"]))
     delta1 = float(np.linalg.norm(zbar - zv))
-
-    # Step 2: non-negativity correction, measured with c = 2.
-    neg_zbar = np.maximum(-zbar, 0.0)
-    delta2 = float(C_CONST * np.linalg.norm(neg_zbar))
-
-    h = delta1 + delta2
-    radicand = gap + 0.5 * h * (2.0 * np.linalg.norm(zv - qv) + h)
-    bound = float(h + np.sqrt(max(2.0 * radicand, 0.0)))
+    negpart = float(np.linalg.norm(np.maximum(-zbar, 0.0)))
 
     peak_mib = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024.0
     out = {
-        "K": K, "epsilon": eps, "seed": seed, "rel": rel,
-        "n_tables": len(tr["workload"]), "total_cells": total_cells,
-        "T": tr["T"], "solve_s": round(solve_s, 4), "iters": iters,
-        "f": f_z, "d": d_eta, "gap": gap,
-        "eps_n": eps_n, "c_const": C_CONST,
-        "delta1": delta1, "delta2": delta2,
-        "negpart_zbar_norm": float(np.linalg.norm(neg_zbar)),
-        "h": h, "distance_bound": bound,
+        "K": K,
+        "epsilon": eps,
+        "seed": seed,
+        "rel": rel,
+        "n_tables": len(tr["workload"]),
+        "total_cells": total_cells,
+        "T": tr["T"],
+        "solve_s": round(solve_s, 4),
+        "iters": iters,
+        "f": f_z,
+        "d": d_eta,
+        "gap": gap,
+        "delta1": delta1,
+        "negpart_zbar_norm": negpart,
         "cert_passed": report["passed"],
         "max_normalized_residual": report["max_normalized_residual"],
         "cert_normalized": report["normalized_residuals"],
-        "peak_mib": round(peak_mib, 2),
+        "peak_mib_including_verify": round(peak_mib, 2),
     }
     out_path = os.path.join(HERE, "results", f"gap_loans_K{K}.json")
     with open(out_path, "w") as f:
         json.dump(out, f, indent=2)
     print(json.dumps({k: out[k] for k in
                       ("K", "total_cells", "iters", "gap", "delta1",
-                       "delta2", "h", "distance_bound", "cert_passed")},
-                     indent=2))
+                       "negpart_zbar_norm", "cert_passed")}, indent=2))
 
 
 if __name__ == "__main__":
