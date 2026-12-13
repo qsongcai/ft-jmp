@@ -90,7 +90,9 @@ One output = the marginal collection returned by `ApproxMirrorDescent` for one
 | Outer iterations | 10, 30, 100, 300, 600, 1000, 1500, 2000, 3000 | 9 |
 
 `3 × 2 × 9 = 54` outputs. Source:
-`audit/baselines/results/acceptance_K64_54.csv` (54 rows).
+`audit/baselines/results/acceptance_K64_v2.csv` (54 rows, axis order aligned).
+An earlier axis-misordered run wrote `acceptance_K64_54.csv`; its numbers are
+discarded and must not be quoted.
 
 ### 2.2 Input and solver
 
@@ -121,31 +123,39 @@ This is the same overlap-consistency residual used by the FT-JMP certificate.
 
 `54 / 54` outputs fail the criterion. Measured maximum overlap discrepancy:
 
-- across all 54 outputs: min `0.8182`, median `1.0933`, max `1.1519`;
-- worst case: `epsilon = 0.1`, seed 1002, 3000 iterations, max overlap
-  `1.1519`, total deviation `2.76e-9`;
-- best case: `epsilon = 1.0`, seed 1002, 10 iterations, max overlap
-  `0.8182`;
-- maximum total deviation over all outputs: `4.64e-9`; several high-iteration
-  outputs contain a zero cell.
+- across all 54 outputs: min `1.36e-3`, median `4.43e-2`, max `5.40e-1`;
+- best case: `epsilon = 4.0`, seed 1001, 3000 iterations, max overlap
+  `1.359e-3`, total deviation `8.73e-11`;
+- worst case: `epsilon = 0.1`, seed 1001, 10 iterations, max overlap
+  `5.40e-1`;
+- maximum total deviation over all outputs: `1.00e-9`; all rows are finite
+  (no NaN/Inf). The noisy total `T` is tracked to machine precision because it
+  is passed as `known_total`.
 
-Overlap by iteration count (six outputs each):
+Median overlap across the two seeds, by iteration count and epsilon:
 
-| iters | min overlap | max overlap |
-|---|---|---|
-| 10 | 0.8182 | 0.8732 |
-| 30 | 0.8655 | 0.9523 |
-| 100 | 1.0332 | 1.0932 |
-| 300 | 1.0804 | 1.1433 |
-| 600 | 1.0900 | 1.1501 |
-| 1000 | 1.0929 | 1.1513 |
-| 1500 | 1.0935 | 1.1517 |
-| 2000 | 1.0936 | 1.1518 |
-| 3000 | 1.0934 | 1.1519 |
+| iters | ε=0.1 | ε=1.0 | ε=4.0 |
+|---|---|---|---|
+| 10 | 5.23e-1 | 5.19e-1 | 5.23e-1 |
+| 30 | 2.03e-1 | 1.89e-1 | 2.08e-1 |
+| 100 | 1.10e-1 | 3.51e-2 | 4.43e-2 |
+| 300 | 1.10e-1 | 6.91e-3 | 5.37e-3 |
+| 600 | 1.09e-1 | 5.31e-3 | 3.26e-3 |
+| 1000 | 1.09e-1 | 4.78e-3 | 2.30e-3 |
+| 1500 | 1.09e-1 | 4.59e-3 | 1.90e-3 |
+| 2000 | 1.09e-1 | 4.53e-3 | 1.71e-3 |
+| 3000 | 1.09e-1 | 4.51e-3 | 1.55e-3 |
 
-The residual rises over the first few hundred iterations and then saturates;
-it never approaches `1e-7`. The epsilon `0.1` transcripts saturate near
-`1.15`, epsilon `1.0` and `4.0` near `1.09`.
+The residual decreases monotonically from the early rounds and then saturates:
+ε=0.1 stalls near `0.10–0.11`, ε=1.0 near `4.5e-3`, ε=4.0 near `1.55e-3`.
+Every saturated value is still 4+ orders of magnitude above the `1e-7` pass
+threshold. The 3000-round per-config residuals are: ε=0.1 `0.1026–0.1155`,
+ε=1.0 `4.30–4.73e-3`, ε=4.0 `1.36–1.75e-3`.
+
+A false-negative control ran the FT-JMP solver on the identical K64 transcript
+(tol/rel `1e-9`): our overlap function returns max `1.77e-15`, matching the
+certificate scale (`max_overlap_error 5.09e-11`, overlap residual `1.21e-15`),
+so the acceptance function does not reject consistent marginals.
 
 ### 2.5 Scale feasibility note
 
@@ -165,8 +175,9 @@ and a maximum overlap discrepancy `3.13e-3` on the full Loans (`K = 1024`).
 No surviving script, result file, or Git record reproduces those numbers; the
 earlier AIM/PGM scripts depend on modules and data paths that are no longer
 present. The figures in Section 2 above are an independent rerun at `K = 64`
-with iteration counts 10–3000 and a measured worst-case overlap `1.1519`.
-These two sets must not be merged or quoted as if from the same protocol.
+with iteration counts 10–3000 and a measured worst-case overlap `5.40e-1`
+(best saturated `1.36e-3`). These two sets must not be merged or quoted as if
+from the same protocol.
 
 The separate `3.13%` in the utility comparison (Loans-1024, epsilon 0.1,
 mean L1 reversal) is an unrelated paired-utility figure and is not the overlap
@@ -178,8 +189,12 @@ residual discussed here.
   `transcripts/`.
 - `audit/baselines/run_approx_pgm.py`: one estimator run, writes one CSV row
   per iteration count; step size and oracle iterations are CLI flags.
+- `audit/baselines/run_approx_trace.py`: one continuous trajectory per
+  epsilon, samples the overlap residual inside the optimizer callback; writes
+  `results/trace_K64.csv`.
+- `audit/baselines/plot_trace.py`: redraws Figure 7 from `trace_K64.csv`.
 - `audit/baselines/drive_54.sh`: sweep the six transcripts and nine
-  iteration counts into `acceptance_K64_54.csv`.
+  iteration counts into `acceptance_K64_v2.csv`.
 - `audit/results/method_comparison.csv`: the 48-row four-method benchmark.
 - Environment: `/mnt/sdd1/datasets_qsong/envs/mbi/bin/python`; transcript
   export requires `AIM_DADERP_PATH` and `FTJMP_LOANS_DATA_DIR`.

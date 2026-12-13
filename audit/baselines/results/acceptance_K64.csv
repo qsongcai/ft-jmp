@@ -1,3 +1,0 @@
-dataset,K,epsilon,seed,iters,n_tables,lipschitz,stepsize,max_overlap,max_total_deviation,min_cell,mean_total,passed,wall_s
-loans,64,1.0,1001,50,64,1.000000e+00,4.708129e-05,9.395366e-01,7.275958e-11,3.315079e-06,4.247972e+04,False,27.538
-loans,64,1.0,1001,300,64,1.000000e+00,4.708129e-05,1.081966e+00,4.656613e-10,7.496186e-41,4.247972e+04,False,2.302

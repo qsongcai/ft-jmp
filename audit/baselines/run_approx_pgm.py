@@ -37,11 +37,19 @@ def load_transcript(stem_dir: str, stem: str):
     return meta, arrays
 
 
+def _cols_order(clique, cols):
+    return tuple(sorted(clique, key=lambda a: cols.index(a)))
+
+
 def build_measurements(meta, arrays):
     measurements = []
+    cols = meta["cols"]
     for i, tab in enumerate(meta["tables"]):
         y = arrays[f"ivw_{i}"].astype(float)
-        clique = tuple(tab["clique"])
+        # mbi organizes each Factor by the clique attribute order; the
+        # transcript arrays are in cols (domain) order, so pass the clique in
+        # cols order to keep the flat vector axis-aligned.
+        clique = _cols_order(tab["clique"], cols)
         measurements.append(
             LinearMeasurement(
                 noisy_measurement=y,
@@ -56,9 +64,11 @@ def build_measurements(meta, arrays):
 def project_tables(estimator_out, meta, domain):
     """Return {clique_tuple: ndarray} in the stored cols-order shape."""
     tables = {}
+    cols = meta["cols"]
     for i, tab in enumerate(meta["tables"]):
         clique = tuple(tab["clique"])
-        factor = estimator_out.project(clique)
+        co = _cols_order(tab["clique"], cols)
+        factor = estimator_out.project(co)
         vec = np.asarray(factor.datavector(), dtype=float)
         tables[clique] = vec.reshape(tab["shape"])
     return tables

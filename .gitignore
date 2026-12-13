@@ -33,3 +33,6 @@ audit/results/backup_oldnorm_local/
 # Local editor/script backups, not for distribution
 *.bak
 *.bak_*
+
+# Discarded axis-misordered baseline artifacts, kept locally only
+*legacy*
