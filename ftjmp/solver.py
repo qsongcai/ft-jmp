@@ -92,7 +92,7 @@ class FTJMP:
                     out[S] += self._adjoint_contrib(C, S, mu[C])
         return out
 
-    def solve(self, y, T, max_iter=50000, tol=1e-10, verbose=False, tau=0.0,
+    def solve(self, y, T, max_iter=50000, tol=1e-10, verbose=False,
               primal_stop=True, check_every=50, rel=1e-7, return_eta=False):
         """Restarted dual APG. y is the IVW table group, returns the FT-JMP table group.
 
@@ -125,7 +125,7 @@ class FTJMP:
         for k in range(max_iter):
             x = x_from_eta(v)
             grad = self.forward(x)
-            new_eta = {C: np.clip(v[C] - grad[C] - tau, 0.0, None)
+            new_eta = {C: np.clip(v[C] - grad[C], 0.0, None)
                        for C in self.workload}
 
             dot = sum(np.sum((v[C] - new_eta[C]) * (new_eta[C] - eta[C]))

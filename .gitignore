@@ -29,3 +29,7 @@ data/loans_subset_raw.pkl
 
 # Local old-normalization backups, not for distribution
 audit/results/backup_oldnorm_local/
+
+# Local editor/script backups, not for distribution
+*.bak
+*.bak_*
