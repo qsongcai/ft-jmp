@@ -1,0 +1,50 @@
+{
+  "S1 equal": {
+    "B": 0.0,
+    "actual": 25.50353162663953,
+    "loose": 25.50353162663954,
+    "tight": 25.50353162663954,
+    "holds": true,
+    "tight_no_worse": true
+  },
+  "S2 unequal": {
+    "B": 0.0,
+    "actual": 18.977363904000658,
+    "loose": 18.97736390400067,
+    "tight": 18.97736390400067,
+    "holds": true,
+    "tight_no_worse": true
+  },
+  "S3 disconnected": {
+    "B": 0.0,
+    "actual": 20.090542562070485,
+    "loose": 20.0905425620705,
+    "tight": 20.0905425620705,
+    "holds": true,
+    "tight_no_worse": true
+  },
+  "S4 negative": {
+    "B": 3.2967797566540916e-07,
+    "actual": 54.7857051721405,
+    "loose": 76.0142056763875,
+    "tight": 70.01570680148149,
+    "holds": true,
+    "tight_no_worse": true
+  },
+  "S5 cyclic": {
+    "B": 0.0,
+    "actual": 34.88367637737211,
+    "loose": 34.88367637737214,
+    "tight": 34.88367637737214,
+    "holds": true,
+    "tight_no_worse": true
+  },
+  "S6 DP-noise": {
+    "B": 1.1830897277671457e-07,
+    "actual": 56.81075780807073,
+    "loose": 63.185422337061475,
+    "tight": 61.25985697659476,
+    "holds": true,
+    "tight_no_worse": true
+  }
+}
