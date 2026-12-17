@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+adult_full.csv
+adult56_clean.csv
+adult56_domain.json
+loans_orig.csv
