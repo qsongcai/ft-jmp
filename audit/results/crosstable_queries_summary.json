@@ -1,0 +1,170 @@
+[
+  {
+    "epsilon": 0.1,
+    "metric": "l1_2way",
+    "baseline": "simplex",
+    "n": 10,
+    "ft_mean": 0.1848202787610132,
+    "baseline_mean": 0.20750819657456215,
+    "mean_delta_ft_minus_baseline": -0.02268791781354892,
+    "boot95_ci": [
+      -0.026570815992580002,
+      -0.018948094334295153
+    ],
+    "ft_wins": 10
+  },
+  {
+    "epsilon": 1.0,
+    "metric": "l1_2way",
+    "baseline": "simplex",
+    "n": 10,
+    "ft_mean": 0.02813442260146526,
+    "baseline_mean": 0.040886525869968576,
+    "mean_delta_ft_minus_baseline": -0.012752103268503323,
+    "boot95_ci": [
+      -0.01292244596299945,
+      -0.01256402236745837
+    ],
+    "ft_wins": 10
+  },
+  {
+    "epsilon": 0.1,
+    "metric": "l1_1way",
+    "baseline": "simplex",
+    "n": 10,
+    "ft_mean": 0.08046863863642131,
+    "baseline_mean": 0.10095986131851346,
+    "mean_delta_ft_minus_baseline": -0.020491222682092157,
+    "boot95_ci": [
+      -0.022985316259634615,
+      -0.01809262443044646
+    ],
+    "ft_wins": 10
+  },
+  {
+    "epsilon": 1.0,
+    "metric": "l1_1way",
+    "baseline": "simplex",
+    "n": 10,
+    "ft_mean": 0.012124913588017835,
+    "baseline_mean": 0.01990273326286294,
+    "mean_delta_ft_minus_baseline": -0.007777819674845102,
+    "boot95_ci": [
+      -0.008001144294218408,
+      -0.00753252355321727
+    ],
+    "ft_wins": 10
+  },
+  {
+    "epsilon": 0.1,
+    "metric": "cond_tv",
+    "baseline": "simplex",
+    "n": 10,
+    "ft_mean": 0.05364358312454148,
+    "baseline_mean": 0.06480298628661747,
+    "mean_delta_ft_minus_baseline": -0.011159403162075986,
+    "boot95_ci": [
+      -0.012723541177233177,
+      -0.009950306110142791
+    ],
+    "ft_wins": 10
+  },
+  {
+    "epsilon": 1.0,
+    "metric": "cond_tv",
+    "baseline": "simplex",
+    "n": 10,
+    "ft_mean": 0.015284281860878029,
+    "baseline_mean": 0.017593580747666558,
+    "mean_delta_ft_minus_baseline": -0.0023092988867885293,
+    "boot95_ci": [
+      -0.0025225739754686726,
+      -0.00209447990924931
+    ],
+    "ft_wins": 10
+  },
+  {
+    "epsilon": 0.1,
+    "metric": "l1_2way",
+    "baseline": "ivw",
+    "n": 10,
+    "ft_mean": 0.1848202787610132,
+    "baseline_mean": 0.2765711671830112,
+    "mean_delta_ft_minus_baseline": -0.09175088842199801,
+    "boot95_ci": [
+      -0.1027793481277058,
+      -0.08120445149502475
+    ],
+    "ft_wins": 10
+  },
+  {
+    "epsilon": 1.0,
+    "metric": "l1_2way",
+    "baseline": "ivw",
+    "n": 10,
+    "ft_mean": 0.02813442260146526,
+    "baseline_mean": 0.04419263957537465,
+    "mean_delta_ft_minus_baseline": -0.0160582169739094,
+    "boot95_ci": [
+      -0.01725757038295987,
+      -0.014949466567847071
+    ],
+    "ft_wins": 10
+  },
+  {
+    "epsilon": 0.1,
+    "metric": "l1_1way",
+    "baseline": "ivw",
+    "n": 10,
+    "ft_mean": 0.08046863863642131,
+    "baseline_mean": 0.06601525560934397,
+    "mean_delta_ft_minus_baseline": 0.014453383027077337,
+    "boot95_ci": [
+      0.00744653876321991,
+      0.021520461132890918
+    ],
+    "ft_wins": 1
+  },
+  {
+    "epsilon": 1.0,
+    "metric": "l1_1way",
+    "baseline": "ivw",
+    "n": 10,
+    "ft_mean": 0.012124913588017835,
+    "baseline_mean": 0.008750627874675784,
+    "mean_delta_ft_minus_baseline": 0.0033742857133420524,
+    "boot95_ci": [
+      0.002604023337618531,
+      0.00403648410048094
+    ],
+    "ft_wins": 0
+  },
+  {
+    "epsilon": 0.1,
+    "metric": "cond_tv",
+    "baseline": "ivw",
+    "n": 10,
+    "ft_mean": 0.05364358312454148,
+    "baseline_mean": 0.17052278939343032,
+    "mean_delta_ft_minus_baseline": -0.11687920626888884,
+    "boot95_ci": [
+      -0.23075145587801507,
+      -0.05312889299360438
+    ],
+    "ft_wins": 10
+  },
+  {
+    "epsilon": 1.0,
+    "metric": "cond_tv",
+    "baseline": "ivw",
+    "n": 10,
+    "ft_mean": 0.015284281860878029,
+    "baseline_mean": 0.03218397801477184,
+    "mean_delta_ft_minus_baseline": -0.016899696153893803,
+    "boot95_ci": [
+      -0.021341764591943785,
+      -0.01381152713029516
+    ],
+    "ft_wins": 10
+  }
+]
