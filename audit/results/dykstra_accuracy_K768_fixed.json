@@ -1,0 +1,51 @@
+{
+  "K": 768,
+  "method": "fixed",
+  "epsilon": 1.0,
+  "seed": 1001,
+  "rel_movement": 1e-09,
+  "kkt_threshold": 1e-07,
+  "check_every": 50,
+  "max_iter": 20000,
+  "max_wall_s": 7200.0,
+  "n_tables": 768,
+  "total_cells": 1024973,
+  "T": 43169.43172236718,
+  "build_s": 0.5408,
+  "iter_compute_s": 7075.024,
+  "checkpoint_eval_s": 147.812,
+  "wall_s": 7222.924,
+  "iters": 8750,
+  "stop_reason": "time_cap",
+  "final_movement": 0.862312582845334,
+  "final_feas": -0.24299149178139068,
+  "rho_eta": 0.015130176697923933,
+  "C": 41224.932360920626,
+  "norm_z": 453746.39106861857,
+  "C_over_normz": 0.09085456804148183,
+  "peak_mib": 234.93,
+  "cert_first_crossing": {
+    "cert_le_0.1": {
+      "iter": 7350,
+      "elapsed_s": 6067.72
+    },
+    "cert_le_0.01": null,
+    "cert_le_0.005": null,
+    "cert_le_0.001": null
+  },
+  "kkt": {
+    "passed": false,
+    "max_normalized_residual": 3.5572729643927323e-06,
+    "normalized_residuals": {
+      "total": 1.3483224186361156e-15,
+      "overlap": 5.071685885646559e-15,
+      "nonneg": -0.0,
+      "dual": -0.0,
+      "complementarity": 3.5572729643927323e-06,
+      "stationarity": 2.044806390836852e-15
+    },
+    "max_total_error": 5.820766091346741e-11,
+    "max_overlap_error": 2.0372681319713593e-10,
+    "certificate_type": "kkt"
+  }
+}
