@@ -90,7 +90,17 @@ def run_variant(variant, scenario_name, solver, q, model, z_ref, eps_qp):
         f_x = 0.5 * float(np.sum((zf - qf) ** 2))
         f_y = 0.5 * float(np.sum((y - qf) ** 2))
         dual_eta = f_x - eta_z
-        gap_raw = f_y - dual_eta
+        gap_direct = f_y - dual_eta
+
+        # Exact projection algebra gives f(y)-D(eta)=b+a^2/2.  Evaluate it
+        # directly to avoid cancellation between f(y), f(x), and eta^T x.
+        gap_identity = b_reported + 0.5 * a_repair * a_repair
+        gap_raw = gap_identity
+
+        if -CLIP_TOL <= gap_direct < 0.0:
+            gap_direct_clipped = True
+        else:
+            gap_direct_clipped = gap_direct < 0.0
 
         if -CLIP_TOL <= gap_raw < 0.0:
             gap_reported, gap_clipped = 0.0, True
@@ -128,6 +138,11 @@ def run_variant(variant, scenario_name, solver, q, model, z_ref, eps_qp):
             "b_raw": float(b_raw),
             "b_reported": float(b_reported),
             "b_clipped": bool(b_clipped),
+            "f_y": float(f_y),
+            "dual_objective": float(dual_eta),
+            "gap_direct": float(gap_direct),
+            "gap_direct_negative_clipped": bool(gap_direct_clipped),
+            "gap_identity": float(gap_identity),
             "gap_raw": float(gap_raw),
             "gap_reported": float(gap_reported),
             "gap_clipped": bool(gap_clipped),

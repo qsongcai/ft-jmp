@@ -6,9 +6,9 @@ solver, the original IVW transcript q and the published total T, it checks the
 KKT conditions directly on the table grids:
 
   1. per-table totals, by direct summation,
-  2. overlap consistency, by marginalizing each table to its shared subsets
-     and checking every direct pairwise intersection, including full
-     intersections caused by nested released tables,
+  2. overlap consistency, by marginalizing every table to all of its nonempty
+     subsets and taking the per-cell range across all sources sharing a
+     marginal, including nested released tables,
   3. non-negativity,
   4. dual feasibility eta >= 0,
   5. complementarity |z * eta| = 0,
@@ -32,48 +32,39 @@ def certify(solver, z, q, eta, T, threshold=1e-7):
     total_errors = [float(np.abs(z[C].sum() - T)) for C in z]
     max_total_error = max(total_errors)
 
-    # 2. overlap consistency through shared lower-dimensional subsets
-    reference = {}
-    max_overlap_error = 0.0
+    # 2. overlap consistency. For each shared marginal J, the largest pairwise
+    # L-infinity discrepancy is max_s m_s[cell] - min_s m_s[cell]. Enumerating
+    # all subsets, including each maximal clique itself, also handles nested
+    # released tables such as {A,B} and {A}.
+    marginal_min = {}
+    marginal_max = {}
     for C in z:
         ord_c = solver._ord_C(C)
-        for r in range(1, len(ord_c)):
+        for r in range(1, len(ord_c) + 1):
             for subset in combinations(ord_c, r):
                 J = frozenset(subset)
                 marg = _marginalize(z[C], ord_c, J)
-                if J in reference:
-                    max_overlap_error = max(
-                        max_overlap_error,
-                        float(np.abs(marg - reference[J]).max()))
+                if J not in marginal_min:
+                    marginal_min[J] = marg.copy()
+                    marginal_max[J] = marg.copy()
                 else:
-                    reference[J] = marg
+                    marginal_min[J] = np.minimum(marginal_min[J], marg)
+                    marginal_max[J] = np.maximum(marginal_max[J], marg)
 
-    # The proper-subset sweep does not marginalize a one-attribute table to
-    # its full attribute set. A direct intersection check therefore closes
-    # the nested-clique case, where a smaller released table is itself the
-    # intersection of a pair. For equal-order cliques this repeats an overlap
-    # already included above and does not change the residual definition.
-    cliques = list(z.keys())
-    ord_by_clique = {C: solver._ord_C(C) for C in cliques}
-    for i, C in enumerate(cliques):
-        ord_c = ord_by_clique[C]
-        attrs_c = set(ord_c)
-        for C2 in cliques[i + 1:]:
-            ord_c2 = ord_by_clique[C2]
-            intersection = frozenset(attrs_c.intersection(ord_c2))
-            if not intersection:
-                continue
-            marg_c = _marginalize(z[C], ord_c, intersection)
-            marg_c2 = _marginalize(z[C2], ord_c2, intersection)
-            max_overlap_error = max(
-                max_overlap_error,
-                float(np.abs(marg_c - marg_c2).max()))
+    max_overlap_error = 0.0
+    for J, lo in marginal_min.items():
+        max_overlap_error = max(
+            max_overlap_error,
+            float(np.max(marginal_max[J] - lo)))
 
-    # 3. non-negativity and 4. dual feasibility
-    max_nonneg_violation = max(float(np.minimum(z[C], 0.0).min()) for C in z)
-    max_nonneg_violation = -min(max_nonneg_violation, 0.0)
-    max_dual_violation = max(float(np.minimum(eta[C], 0.0).min()) for C in z)
-    max_dual_violation = -min(max_dual_violation, 0.0)
+    # 3. non-negativity and 4. dual feasibility.  The worst violation is the
+    # most negative cell over all tables, not the largest per-table minimum:
+    # taking max of per-table minima would let a single nonnegative table mask
+    # a violation in another block.
+    min_z = min(float(np.min(z[C])) for C in z)
+    max_nonneg_violation = max(0.0, -min_z)
+    min_eta = min(float(np.min(eta[C])) for C in eta)
+    max_dual_violation = max(0.0, -min_eta)
 
     # 5. complementarity
     complementarity = max(float(np.abs(z[C] * eta[C]).max()) for C in z)
