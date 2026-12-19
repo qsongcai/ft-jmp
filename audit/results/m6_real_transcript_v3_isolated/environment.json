@@ -1,0 +1,39 @@
+{
+  "timestamp_local": "2026-12-19 18:52:40 +0800",
+  "host": "vefaas-1wcghcwd-diu165l4sj-dcj40300iknbddulp9hg-sandbox",
+  "platform": "Linux-6.6.95.bck.4-rc6-amd64-x86_64-with-glibc2.35",
+  "python": "3.12.11 (main, Jul 23 2025, 00:34:44) [Clang 20.1.4 ]",
+  "cpu_count_logical": 4,
+  "cpu_model": "Intel(R) Xeon(R) Platinum 8457C",
+  "memory_pages": 2080934,
+  "page_size": 4096,
+  "memory_gib": 7.938133239746094,
+  "numpy": "2.5.4",
+  "scipy": "1.17.1",
+  "cvxpy": "1.9.3",
+  "cvxpy_solvers": [
+    "CLARABEL",
+    "SCS",
+    "SCIPY",
+    "HIGHS",
+    "OSQP"
+  ],
+  "thread_env": {
+    "OMP_NUM_THREADS": "1 (benchmark child command)",
+    "OPENBLAS_NUM_THREADS": "1 (benchmark child command)",
+    "MKL_NUM_THREADS": "1 (benchmark child command)"
+  },
+  "ft_rel": 1e-09,
+  "qp_tolerances": [
+    1e-10,
+    1e-11,
+    1e-12
+  ],
+  "targets": {
+    "normalized_feasibility": 1e-08,
+    "normalized_z_diff": 1e-07,
+    "objective_relative": 1e-08
+  },
+  "note": "Each method ran in a separate process. method_wall_s includes all tolerance attempts and fallback; solve_s is the selected solver-reported time. Peak RSS is process VmHWM/ru_maxrss.",
+  "orchestrator_log": "run.log"
+}
