@@ -1,0 +1,91 @@
+{
+  "domain": {
+    "1": 2,
+    "2": 2
+  },
+  "workload": [
+    "12",
+    "1"
+  ],
+  "checks": {
+    "coordinate_reconstruction_max_error": 7.447602459741819e-16,
+    "quadratic_identity_max_abs_error": 8.881784197001252e-16,
+    "ft_embedding_gram_max_error": 4.440892098500626e-16,
+    "ft_solver_weight_max_error": 0.0,
+    "ft_cross_block_gram_max_error": 5.5927857926893454e-18,
+    "equal_sigma_max_ratio_spread": 0.0,
+    "heteroscedastic_ratio_min": 0.25,
+    "heteroscedastic_ratio_max": 0.75,
+    "heteroscedastic_ratio_spread": 0.5,
+    "heteroscedastic_not_global_proportional": true
+  },
+  "exact_counterexample": {
+    "W": [
+      "12",
+      "1"
+    ],
+    "n": {
+      "1": 2,
+      "2": 2
+    },
+    "w_1": 1.5,
+    "w_2": 0.5,
+    "hetero_sigma_12": 2.0,
+    "hetero_sigma_1": 1.0,
+    "p_1": 1.125,
+    "p_2": 0.125,
+    "ratio_1": 0.75,
+    "ratio_2": 0.25
+  },
+  "rows": [
+    {
+      "scenario": "lnn_single_term",
+      "block": "1",
+      "ft_w": "",
+      "grem_precision": 0.5,
+      "ratio_grem_over_ft": "",
+      "canonical_hessian_error": 2.220446049250313e-16
+    },
+    {
+      "scenario": "lnn_single_term",
+      "block": "2",
+      "ft_w": "",
+      "grem_precision": 0.5,
+      "ratio_grem_over_ft": "",
+      "canonical_hessian_error": 2.220446049250313e-16
+    },
+    {
+      "scenario": "equal_sigma_direct_marginals",
+      "block": "1",
+      "ft_w": 1.5,
+      "grem_precision": 1.5,
+      "ratio_grem_over_ft": 1.0,
+      "canonical_hessian_error": ""
+    },
+    {
+      "scenario": "equal_sigma_direct_marginals",
+      "block": "2",
+      "ft_w": 0.5,
+      "grem_precision": 0.5,
+      "ratio_grem_over_ft": 1.0,
+      "canonical_hessian_error": ""
+    },
+    {
+      "scenario": "heteroscedastic_sigma12_2_sigma1_1",
+      "block": "1",
+      "ft_w": 1.5,
+      "grem_precision": 1.125,
+      "ratio_grem_over_ft": 0.75,
+      "canonical_hessian_error": ""
+    },
+    {
+      "scenario": "heteroscedastic_sigma12_2_sigma1_1",
+      "block": "2",
+      "ft_w": 0.5,
+      "grem_precision": 0.125,
+      "ratio_grem_over_ft": 0.25,
+      "canonical_hessian_error": ""
+    }
+  ],
+  "scope": "Equal-variance result assumes one direct marginal source for each target table and no IVW fusion, repeated measurements, missing residual regularization, or additional penalties. The LNN rows use the stated K=2^|S| D D^T block formula and do not assert that this is the same noise covariance as Theorem 2 of the GReM paper."
+}

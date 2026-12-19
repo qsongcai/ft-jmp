@@ -1,0 +1,10 @@
+K,method,source_file,iters,restarts,wall_s,iter_compute_s,checkpoint_eval_s,cert_1e-3,cert_1e-3_iter,final_kkt,final_bound_ratio,exit,stop_reason
+128,Dykstra,dykstra_accuracy_K128_fixed.json,2650,0,283.552,277.746,5.8,176.3,1650,1.0189124195885123e-10,0.0002051927785803165,KKT pass,certified
+128,FISTA without restart,dykstra_accuracy_K128_fista_r7.json,1400,0,112.915,110.506,2.286,48.2,600,8.720692767417184e-12,5.1409003094059204e-05,KKT pass,certified
+128,FISTA with adaptive restart,dykstra_accuracy_K128_apg_r7.json,300,5,24.364,23.831,0.51,16.4,200,5.949924449229408e-13,1.5161551641112812e-05,KKT pass,certified
+256,Dykstra,dykstra_accuracy_K256_fixed.json,17050,0,3849.529,3771.228,78.244,2506.5,11100,8.324328269392305e-11,0.0001717101698783856,KKT pass,certified
+256,FISTA without restart,dykstra_accuracy_K256_fista_r7.json,4050,0,718.514,703.727,14.381,247.1,1400,9.876605058399857e-12,0.0001122879659212186,KKT pass,certified
+256,FISTA with adaptive restart,dykstra_accuracy_K256_apg_r7.json,750,5,128.861,126.173,2.612,85.7,500,9.276267658046234e-13,2.3725467733426345e-05,KKT pass,certified
+512,Dykstra,dykstra_accuracy_K512_fixed.json,14250,0,7204.804,7058.276,146.422,not crossed; first 0.1 at 1112.2 s,2200,6.843481186809152e-07,0.02471424040579368,time cap,time_cap
+512,FISTA without restart,dykstra_accuracy_K512_fista_r7.json,12950,0,5224.521,5118.751,104.222,2088.1,5150,5.7516520168987286e-11,0.00021503307898830627,KKT pass,certified
+512,FISTA with adaptive restart,dykstra_accuracy_K512_apg_r7.json,1200,6,483.942,474.032,9.76,383.3,950,3.7584285428346345e-12,7.222708287053358e-05,KKT pass,certified

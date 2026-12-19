@@ -1,0 +1,16 @@
+clique_id,attributes,positive_delta_mass,share_of_positive_delta
+2,organization-name|pay-rate|system,4.312271723791203,0.2054477175084065
+9,organization-name|system|other-earnings,3.8999689828979887,0.18580455435344195
+12,pay-rate|system|overtime-earning,2.379644535536595,0.11337238690458212
+7,organization-name|system|regular-earnings,2.264432488507461,0.10788338862068066
+3,organization-name|pay-rate|regular-earnings,2.17853279049916,0.1037909060451737
+10,annual-salary|pay-rate|system,2.0885448563848503,0.09950364938528308
+13,pay-rate|system|other-earnings,1.4171093509088548,0.0675147347505462
+14,pay-rate|system|ytd-gross,1.3008191263901907,0.06197436931761494
+11,pay-rate|system|regular-earnings,1.1483068700624406,0.05470829311427076
+0,organization-name|annual-salary|pay-rate,0.0,0.0
+6,organization-name|pay-rate|ytd-gross,0.0,0.0
+4,organization-name|pay-rate|overtime-earning,0.0,0.0
+5,organization-name|pay-rate|other-earnings,0.0,0.0
+1,organization-name|annual-salary|system,0.0,0.0
+8,organization-name|system|overtime-earning,0.0,0.0

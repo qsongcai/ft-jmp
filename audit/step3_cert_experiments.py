@@ -71,13 +71,36 @@ def cert_info(solver, ay, point, T, model):
         neg = float(np.maximum(-z[C], 0.0).max())
         rho = max(rho, neg * n_c / T)
 
-    numer = float(eta_f @ (zf + rho * zcf)
-                  + 0.5 * rho * np.sum((zcf - zf) ** 2))
-    numer = max(numer, 0.0)
-    c_tight = float(np.sqrt(numer / (1.0 + rho / 2.0)))
-    c_old = float(np.sqrt(numer))
-    return {"C": c_tight, "C_old": c_old, "rho": rho,
-            "zf": zf, "feasible": bool((zf >= -1e-9).all())}
+    eta_z = float(eta_f @ zf)
+    eta_zcirc = float(eta_f @ zcf)
+    negative_distance_sq = float(np.sum((zcf - zf) ** 2))
+    eta_zcirc_term = rho * eta_zcirc
+    distance_term = 0.5 * rho * negative_distance_sq
+    numerator_raw = eta_z + eta_zcirc_term + distance_term
+    numerator_clip_magnitude = max(0.0, -numerator_raw)
+    numerator = max(numerator_raw, 0.0)
+    denominator = 1.0 + rho / 2.0
+    c_tight = float(np.sqrt(numerator / denominator))
+    c_old = float(np.sqrt(numerator))
+    return {
+        "C": c_tight,
+        "C_old": c_old,
+        "rho": rho,
+        "zf": zf,
+        "feasible": bool((zf >= -1e-9).all()),
+        "eta_z": eta_z,
+        "rho_eta_zcirc": eta_zcirc_term,
+        "rho_half_distance_sq": distance_term,
+        "negative_distance_sq": negative_distance_sq,
+        "denominator": denominator,
+        "numerator_raw": float(numerator_raw),
+        "numerator_reported": float(numerator),
+        "numerator_clip_magnitude": float(numerator_clip_magnitude),
+        "numerator_clipped": bool(numerator_raw < 0.0),
+        "eta_norm": float(np.linalg.norm(eta_f)),
+        "eta_max": float(np.max(np.abs(eta_f))),
+        "z_norm": float(np.linalg.norm(zf)),
+    }
 
 
 # ----------------------------------------------------------------------

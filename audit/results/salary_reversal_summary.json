@@ -1,0 +1,64 @@
+{
+  "dataset": "salary",
+  "epsilon": 1.0,
+  "seeds": [
+    1001,
+    1002,
+    1003,
+    1004,
+    1005,
+    1006,
+    1007,
+    1008,
+    1009,
+    1010
+  ],
+  "n_seeds": 10,
+  "K": 15,
+  "mean_seed_delta": 0.03187397979247246,
+  "seed_deltas": [
+    0.03237320631496318,
+    0.03344969137123832,
+    0.031147523272284892,
+    0.031606560009846116,
+    0.0319737407765676,
+    0.031269463508242765,
+    0.031265532319307905,
+    0.0315829200424595,
+    0.03207091747954111,
+    0.03200024283027319
+  ],
+  "ft_worse_seeds": 10,
+  "mean_simplex_l1": 0.45199019977248095,
+  "mean_radial_l1": 1.866054633650931,
+  "mean_ft_l1": 0.4838641795649535,
+  "mean_loo_delta_min": 0.0033487517505690428,
+  "mean_loo_delta_max": 0.06045592036768256,
+  "all_loo_deltas_positive": true,
+  "spearman_pooled": {
+    "neg_mass_over_T": -0.5841948531045824,
+    "neg_fraction": -0.6614526988467029,
+    "rho_c": -0.6924165518467488,
+    "low_order_simplex_error": -0.6730521356504734
+  },
+  "spearman_clique_mean": {
+    "negative_mass_q_over_T_simplex_mean": -0.5535714285714286,
+    "negative_cell_fraction_q_simplex_mean": -0.675,
+    "rho_c_simplex_max": -0.6964285714285714,
+    "low_order_marginal_l1_simplex_mean": -0.6785714285714286
+  },
+  "top_positive_share": [
+    0.2054477175084065,
+    0.18580455435344195,
+    0.11337238690458212,
+    0.10788338862068066,
+    0.1037909060451737
+  ],
+  "top_positive_attributes": [
+    "organization-name|pay-rate|system",
+    "organization-name|system|other-earnings",
+    "pay-rate|system|overtime-earning",
+    "organization-name|system|regular-earnings",
+    "organization-name|pay-rate|regular-earnings"
+  ]
+}

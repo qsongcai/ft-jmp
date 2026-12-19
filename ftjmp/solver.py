@@ -98,9 +98,13 @@ class FTJMP:
 
         When T == 0, non-negativity and the per-table total force every cell to
         zero, so the all-zero table is returned directly without optimization.
+        An empty workload is valid only for the zero-total empty release.
         When return_eta is True, the final non-negativity multipliers are
         returned as a third output for the independent certificate.
         """
+        if not self.workload and T > 0.0:
+            raise ValueError("a positive fixed total requires a nonempty workload")
+
         if T == 0.0:
             mu = {C: np.zeros_like(t) for C, t in y.items()}
             eta0 = {C: np.zeros_like(t) for C, t in y.items()}

@@ -1,8 +1,9 @@
 """Unified time-to-accuracy comparison on Loans sizes.
 
-Two matrix-free dual methods solve the SAME cached transcript per K:
+Three matrix-free dual methods solve the SAME cached transcript per K:
 
-  apg      restarted dual accelerated proximal gradient (FT-JMP default)
+  apg      FISTA momentum with adaptive restart (FT-JMP default)
+  fista    FISTA momentum without adaptive restart
   fixed    plain dual fixed point, no momentum and no restart; this is the
            iteration that Remark 2 relates to two-set Dykstra under the
            stated initialization.
@@ -63,6 +64,14 @@ SEED = 1001
 
 CERT_LEVELS = [1e-1, 1e-2, 5e-3, 1e-3]
 
+# Archived seed-1001 transcripts. Regeneration is accepted only when these
+# identifying dimensions and clipped totals agree to floating-point noise.
+EXPECTED_TRANSCRIPTS = {
+    128: {"n_tables": 128, "total_cells": 22753, "T": 42610.7142715839},
+    256: {"n_tables": 256, "total_cells": 92891, "T": 42441.25620832665},
+    512: {"n_tables": 512, "total_cells": 386453, "T": 43043.467969086516},
+}
+
 
 def transcript_cache(K):
     resdir = HERE / "results"
@@ -120,11 +129,25 @@ def kkt_report(solver, z, q, eta, T):
     return keep
 
 
-def run(K, method):
-    assert method in ("apg", "fixed")
+def run(K, method, tag=""):
+    assert method in ("apg", "fista", "fixed")
     tr = transcript_cache(K)
     q, T = tr["q"], tr["T"]
     workload = [frozenset(t) for t in tr["workload"]]
+    total_cells = int(sum(q[C].size for C in workload))
+    if K in EXPECTED_TRANSCRIPTS:
+        expected = EXPECTED_TRANSCRIPTS[K]
+        if len(workload) != expected["n_tables"] or total_cells != expected["total_cells"]:
+            raise RuntimeError(
+                f"Transcript dimension mismatch for K={K}: "
+                f"got ({len(workload)}, {total_cells}), "
+                f"expected ({expected['n_tables']}, {expected['total_cells']})"
+            )
+        if not np.isclose(T, expected["T"], rtol=0.0, atol=1e-8):
+            raise RuntimeError(
+                f"Transcript total mismatch for K={K}: got {T!r}, "
+                f"expected {expected['T']!r}"
+            )
 
     t_build0 = time.perf_counter()
     solver = FTJMP(tr["cols"], tr["domain"], workload)
@@ -136,13 +159,18 @@ def run(K, method):
 
     prev_z = None
     trace = []
+    restart_count = 0
+    restart_iters = []
     trace_fields = [
         "iter", "wall_s", "iter_compute_s", "movement", "feas",
-        "rho", "C", "C_over_normz",
+        "rho", "C", "C_over_normz", "restarts",
     ]
     resdir = HERE / "results"
     resdir.mkdir(exist_ok=True)
-    trace_path = resdir / f"dykstra_accuracy_K{K}_{method}_trace.csv"
+    tag_suffix = f"_{tag}" if tag else ""
+    trace_path = resdir / (
+        f"dykstra_accuracy_K{K}_{method}{tag_suffix}_trace.csv"
+    )
     # Append checkpoints so a host reboot or external kill leaves a usable
     # time-to-threshold trace. The complete trace is rewritten at normal exit.
     with open(trace_path, "w", newline="") as f:
@@ -161,7 +189,7 @@ def run(K, method):
     while k < MAX_ITER:
         t_it0 = time.perf_counter()
 
-        if method == "apg":
+        if method in ("apg", "fista"):
             x = x_from_eta(solver, q, T, v)
             grad = solver.forward(x)
             new_eta = {
@@ -173,9 +201,11 @@ def run(K, method):
                 ))
                 for C in workload
             )
-            if dot > 0:
+            if method == "apg" and dot > 0:
                 t_new = 1.0
                 v_new = new_eta
+                restart_count += 1
+                restart_iters.append(k + 1)
             else:
                 t_new = (1.0 + np.sqrt(1.0 + 4.0 * t_mom * t_mom)) / 2.0
                 v_new = {
@@ -228,6 +258,7 @@ def run(K, method):
             "rho": rho,
             "C": C,
             "C_over_normz": c_ratio,
+            "restarts": restart_count,
         })
         with open(trace_path, "a", newline="") as f:
             csv.DictWriter(f, fieldnames=trace_fields).writerow(trace[-1])
@@ -271,6 +302,7 @@ def run(K, method):
     out = {
         "K": K,
         "method": method,
+        "run_tag": tag,
         "epsilon": EPS,
         "seed": SEED,
         "rel_movement": REL,
@@ -286,6 +318,8 @@ def run(K, method):
         "checkpoint_eval_s": round(eval_s, 3),
         "wall_s": round(total_s, 3),
         "iters": k,
+        "restart_count": restart_count,
+        "restart_iters": restart_iters,
         "stop_reason": stop_reason,
         "final_movement": movement,
         "final_feas": feas,
@@ -298,7 +332,9 @@ def run(K, method):
         "kkt": kkt,
     }
 
-    with open(resdir / f"dykstra_accuracy_K{K}_{method}.json", "w") as f:
+    with open(
+        resdir / f"dykstra_accuracy_K{K}_{method}{tag_suffix}.json", "w"
+    ) as f:
         json.dump(out, f, indent=2)
     with open(trace_path, "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=trace_fields)
@@ -310,6 +346,7 @@ def run(K, method):
         "method": method,
         "stop": stop_reason,
         "iters": k,
+        "restarts": restart_count,
         "wall_s": round(total_s, 1),
         "C_over_normz": c_ratio,
         "kkt_max": kkt["max_normalized_residual"],
@@ -320,6 +357,7 @@ def run(K, method):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("K", type=int)
-    ap.add_argument("method", choices=["apg", "fixed"])
+    ap.add_argument("method", choices=["apg", "fista", "fixed"])
+    ap.add_argument("--tag", default="")
     args = ap.parse_args()
-    run(args.K, args.method)
+    run(args.K, args.method, args.tag)

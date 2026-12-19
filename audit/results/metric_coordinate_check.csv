@@ -1,0 +1,7 @@
+scenario,block,ft_w,grem_precision,ratio_grem_over_ft,canonical_hessian_error
+lnn_single_term,1,,0.5,,2.220446049250313e-16
+lnn_single_term,2,,0.5,,2.220446049250313e-16
+equal_sigma_direct_marginals,1,1.5,1.5,1.0,
+equal_sigma_direct_marginals,2,0.5,0.5,1.0,
+heteroscedastic_sigma12_2_sigma1_1,1,1.5,1.125,0.75,
+heteroscedastic_sigma12_2_sigma1_1,2,0.5,0.125,0.25,

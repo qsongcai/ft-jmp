@@ -1,0 +1,16 @@
+excluded_clique_id,mean_loo_delta,attributes
+8,0.06045592036768256,organization-name|system|overtime-earning
+1,0.05443939436580288,organization-name|annual-salary|system
+5,0.05260246105081991,organization-name|pay-rate|other-earnings
+4,0.051216532208153684,organization-name|pay-rate|overtime-earning
+6,0.05109778025727345,organization-name|pay-rate|ytd-gross
+0,0.050867308674075275,organization-name|annual-salary|pay-rate
+11,0.025948500705774487,pay-rate|system|regular-earnings
+14,0.02485912744629056,pay-rate|system|ytd-gross
+13,0.024028482985442957,pay-rate|system|other-earnings
+10,0.01923251508918585,annual-salary|pay-rate|system
+3,0.018589744131226486,organization-name|pay-rate|regular-earnings
+7,0.01797617485973863,organization-name|system|regular-earnings
+12,0.017153231666673385,pay-rate|system|overtime-earning
+9,0.006293771328377715,organization-name|system|other-earnings
+2,0.0033487517505690428,organization-name|pay-rate|system
