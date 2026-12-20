@@ -42,12 +42,14 @@ from ftjmp.postprocess import (  # noqa: E402
     simplex_project,
     utility,
 )
-from radial_repair_qp import negative_rho  # noqa: E402
+from radial_repair_qp import affine_project, negative_rho  # noqa: E402
 
 FIELDNAMES = [
     "dataset", "epsilon", "seed", "K", "n", "T", "n_tables", "total_cells",
     "iterations", "solve_s", "reconstruct_s", "repair_s", "delta_rec",
-    "eta_min", "rho_eta", "lambda_mix", "min_before", "min_after",
+    "eta_min", "rho_eta", "lambda_mix", "clip_tol",
+    "clip_negative_mass", "clip_correction_l2", "clip_status",
+    "min_before", "min_after",
     "negative_cells_before", "negative_cells_after", "overlap_before",
     "overlap_after", "total_error_before", "total_error_after",
     "mean_l1_before", "mean_l1_release", "mean_l1_delta",
@@ -125,6 +127,54 @@ def release_mix(z, workload, T):
     return mixed, rho, lam, uniform_distance
 
 
+NUMERIC_CLIP_TOL = 1e-8
+
+
+def clip_and_reconcile(tables, solver, T):
+    """Remove roundoff-scale negatives and restore affine table totals.
+
+    The radial mixture is feasible in exact arithmetic.  This routine is only
+    a finite-precision release serialization step.  Clipping changes each
+    table total by the clipped negative mass, so positive cells are rescaled
+    to the common total and the affine overlap projection is reapplied.  A
+    final clip is accepted only when every remaining negative value is at
+    most NUMERIC_CLIP_TOL.  Larger violations are returned unchanged and
+    marked as not clip-repairable.
+    """
+    if T == 0.0:
+        zero = {C: np.zeros_like(a) for C, a in tables.items()}
+        return zero, 0.0, 0.0, "zero_total"
+
+    negative_mass = float(sum(
+        float(np.sum(np.maximum(-a, 0.0))) for a in tables.values()
+    ))
+    raw_min = min_cell(tables)
+    if raw_min < -NUMERIC_CLIP_TOL:
+        return tables, negative_mass, 0.0, "violation_above_clip_tolerance"
+
+    clipped = {}
+    for C, a in tables.items():
+        nonnegative = np.maximum(a, 0.0)
+        total = float(nonnegative.sum())
+        if total > 0.0:
+            clipped[C] = nonnegative * (T / total)
+        else:
+            clipped[C] = np.full_like(nonnegative, T / nonnegative.size)
+
+    projected = affine_project(solver, clipped, T)
+    projected_min = min_cell(projected)
+    if projected_min < -NUMERIC_CLIP_TOL:
+        correction = flatten_diff_norm(projected, tables)
+        return (
+            projected, negative_mass, correction,
+            "affine_reprojection_negative",
+        )
+
+    final = {C: np.maximum(a, 0.0) for C, a in projected.items()}
+    correction = flatten_diff_norm(final, tables)
+    return final, negative_mass, correction, "numeric_clip_reconciled"
+
+
 def conditional_metrics(q, T, z_solver, z_release, true, solver, n):
     from crosstable_query_eval import conditional_tv_joint
 
@@ -167,7 +217,13 @@ def evaluate_run(dataset, epsilon, seed, q, T, true, n, cols, domain,
     delta_rec = flatten_diff_norm(z_returned, z)
 
     t0 = time.perf_counter()
-    z_release, rho, lam, uniform_distance = release_mix(z, workload, T)
+    z_mixed, rho, lam, uniform_distance = release_mix(z, workload, T)
+    (
+        z_release,
+        clip_negative_mass,
+        clip_correction,
+        clip_status,
+    ) = clip_and_reconcile(z_mixed, solver, T)
     repair_s = time.perf_counter() - t0
 
     utility_before = utility(z, true, n)
@@ -192,6 +248,10 @@ def evaluate_run(dataset, epsilon, seed, q, T, true, n, cols, domain,
         "eta_min": eta_min,
         "rho_eta": rho,
         "lambda_mix": lam,
+        "clip_tol": NUMERIC_CLIP_TOL,
+        "clip_negative_mass": clip_negative_mass,
+        "clip_correction_l2": clip_correction,
+        "clip_status": clip_status,
         "min_before": min_cell(z),
         "min_after": min_cell(z_release),
         "negative_cells_before": negative_count(z),

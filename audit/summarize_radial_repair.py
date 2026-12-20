@@ -8,6 +8,7 @@ near zero.
 
 from __future__ import annotations
 
+import argparse
 import csv
 import json
 import statistics as st
@@ -40,8 +41,8 @@ def add_method(groups, dataset, epsilon, size, seed, method, metrics):
     groups[key].append({"seed": seed, **metrics})
 
 
-def load_newds(groups, radial_pairs):
-    path = RESULTS / "radial_repair_newds.jsonl"
+def load_newds(groups, radial_pairs, path=None):
+    path = Path(path) if path is not None else RESULTS / "radial_repair_newds.jsonl"
     if not path.exists():
         return
     for line in path.read_text().splitlines():
@@ -79,8 +80,10 @@ def load_newds(groups, radial_pairs):
         })
 
 
-def load_flat(filename, dataset, size_field):
-    path = RESULTS / filename
+def load_flat(path, dataset, size_field):
+    path = Path(path)
+    if not path.is_absolute():
+        path = RESULTS / path
     if not path.exists():
         return [], []
     groups = []
@@ -127,25 +130,48 @@ def mean(values):
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--newds-jsonl", default=RESULTS / "radial_repair_newds.jsonl"
+    )
+    parser.add_argument(
+        "--adult-csv", default=RESULTS / "radial_repair_adult.csv"
+    )
+    parser.add_argument(
+        "--loans-csv", default=RESULTS / "radial_repair_loans.csv"
+    )
+    parser.add_argument(
+        "--output-summary", default=RESULTS / "radial_repair_summary.csv"
+    )
+    parser.add_argument(
+        "--output-paired",
+        default=RESULTS / "radial_repair_paired_summary.csv",
+    )
+    parser.add_argument(
+        "--output-tex", default=RESULTS / "radial_repair_method_table.tex"
+    )
+    args = parser.parse_args()
+
     grouped = defaultdict(list)
     pairs = []
-    load_newds(grouped, pairs)
+    load_newds(grouped, pairs, args.newds_jsonl)
 
     flat_groups, adult_pairs = load_flat(
-        "radial_repair_adult.csv", "Adult-56", ""
+        args.adult_csv, "Adult-56", ""
     )
     for dataset, eps, size, seed, method, metrics in flat_groups:
         add_method(grouped, dataset, eps, size, seed, method, metrics)
     pairs.extend(adult_pairs)
 
     flat_groups, loans_pairs = load_flat(
-        "radial_repair_loans.csv", "Loans", "K"
+        args.loans_csv, "Loans", "K"
     )
     for dataset, eps, size, seed, method, metrics in flat_groups:
         add_method(grouped, dataset, eps, size, seed, method, metrics)
     pairs.extend(loans_pairs)
 
-    summary_path = RESULTS / "radial_repair_summary.csv"
+    summary_path = Path(args.output_summary)
+    summary_path.parent.mkdir(parents=True, exist_ok=True)
     fields = [
         "dataset", "epsilon", "size", "method", "n",
         "mean_l1", "mean_l2", "max_overlap", "mean_objective_over_n2",
@@ -175,7 +201,8 @@ def main():
                 "max_rho": max(rhos) if rhos else "",
             })
 
-    pair_path = RESULTS / "radial_repair_paired_summary.csv"
+    pair_path = Path(args.output_paired)
+    pair_path.parent.mkdir(parents=True, exist_ok=True)
     pair_fields = [
         "dataset", "epsilon", "size", "n", "ft_l1_wins",
         "mean_ft_minus_radial_l1", "median_radial_over_ft_objective",
@@ -251,7 +278,8 @@ def main():
                 ),
             })
 
-    tex_path = RESULTS / "radial_repair_method_table.tex"
+    tex_path = Path(args.output_tex)
+    tex_path.parent.mkdir(parents=True, exist_ok=True)
 
     def tex_num(value, digits=4):
         if value in ("", None):

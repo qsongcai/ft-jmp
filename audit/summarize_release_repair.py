@@ -6,6 +6,7 @@ row per dataset/budget/K.  All values are descriptive seed aggregates.
 
 from __future__ import annotations
 
+import argparse
 import csv
 from collections import defaultdict
 from pathlib import Path
@@ -18,16 +19,30 @@ def fnum(x):
     return float(x) if x not in ("", None) else float("nan")
 
 
+def row_number(row, key, default=float("nan")):
+    value = row.get(key, "")
+    return float(value) if value not in ("", None) else default
+
+
 def agg(rows, key):
     vals = [fnum(r[key]) for r in rows]
     return sum(vals) / len(vals), min(vals), max(vals)
 
 
 def main():
-    paths = [
-        RESULTS / "release_repair_adult.csv",
-        RESULTS / "release_repair_loans.csv",
-    ]
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--adult-csv", default=RESULTS / "release_repair_adult.csv"
+    )
+    parser.add_argument(
+        "--loans-csv", default=RESULTS / "release_repair_loans.csv"
+    )
+    parser.add_argument(
+        "--output", default=RESULTS / "release_repair_summary.csv"
+    )
+    args = parser.parse_args()
+
+    paths = [Path(args.adult_csv), Path(args.loans_csv)]
     groups = defaultdict(list)
     for path in paths:
         if not path.exists():
@@ -47,7 +62,9 @@ def main():
         "total_error_after_max", "relative_displacement_mean",
         "relative_displacement_max", "l1_before_mean",
         "l1_release_mean", "l1_delta_mean", "l1_delta_max_abs",
-        "repair_s_max", "cond_solver_mean", "cond_release_mean",
+        "clip_negative_mass_max", "clip_correction_l2_max",
+        "clip_statuses", "repair_s_max", "cond_solver_mean",
+        "cond_release_mean",
         "cond_delta_mean", "invalid_solver_mean",
         "invalid_release_max",
     ]
@@ -75,6 +92,14 @@ def main():
         l1_delta_mean, l1_delta_min, l1_delta_max = agg(
             rows, "mean_l1_delta"
         )
+        clip_mass = [row_number(r, "clip_negative_mass", 0.0) for r in rows]
+        clip_correction = [
+            row_number(r, "clip_correction_l2", 0.0) for r in rows
+        ]
+        clip_statuses = sorted({
+            r.get("clip_status", "not_recorded") or "not_recorded"
+            for r in rows
+        })
         _, _, repair_max = agg(rows, "repair_s")
 
         row = {
@@ -96,6 +121,9 @@ def main():
             "l1_release_mean": l1_release_mean,
             "l1_delta_mean": l1_delta_mean,
             "l1_delta_max_abs": max(abs(l1_delta_min), abs(l1_delta_max)),
+            "clip_negative_mass_max": max(clip_mass),
+            "clip_correction_l2_max": max(clip_correction),
+            "clip_statuses": ";".join(clip_statuses),
             "repair_s_max": repair_max,
             "cond_solver_mean": "",
             "cond_release_mean": "",
@@ -125,7 +153,8 @@ def main():
 
         out_rows.append(row)
 
-    out_csv = RESULTS / "release_repair_summary.csv"
+    out_csv = Path(args.output)
+    out_csv.parent.mkdir(parents=True, exist_ok=True)
     with out_csv.open("w", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=out_fields)
         writer.writeheader()

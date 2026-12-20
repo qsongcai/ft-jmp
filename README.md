@@ -98,7 +98,12 @@ and use only the committed data and results.
 
 5. End-to-end transcript. Regenerating the DP IVW transcript from raw data
    needs the upstream public GReM implementation,
-   [tens_daderp](https://github.com/Miguel-Fuentes/tens_daderp).
+   [tens_daderp](https://github.com/Miguel-Fuentes/tens_daderp). The recorded
+   checkout is commit
+   `30dd906513eeddf5ecdd98b5669290ca8ebc9438`. The eight-attribute Adult-56
+   preparation uses a preparation-specific `adult_domain.json` containing the
+   selected eight columns; the Loans M5/M6 transcript does not use that Adult
+   domain edit.
 
    ```bash
    export AIM_DADERP_PATH=/path/to/tens_daderp

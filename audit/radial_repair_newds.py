@@ -73,7 +73,7 @@ def feasibility(tables, T):
     }
 
 
-def evaluate(name, epsilon, seed):
+def evaluate(name, epsilon, seed, solver_rel=1e-7):
     transcript = run_newds(name, epsilon, seed)
     cols = transcript["cols"]
     domain = transcript["domain"]
@@ -144,9 +144,15 @@ def evaluate(name, epsilon, seed):
     )
 
     t0 = time.perf_counter()
-    ft_tables, iterations = solver.solve(q, T)
+    ft_tables, iterations = solver.solve(q, T, rel=solver_rel)
     ft_time = time.perf_counter() - t0
-    add("FTJMP", ft_tables, ft_time, iterations=int(iterations))
+    add(
+        "FTJMP",
+        ft_tables,
+        ft_time,
+        iterations=int(iterations),
+        extra={"solver_rel": solver_rel},
+    )
 
     radial_to_ft_sq = sum(
         float(np.sum((radial[C] - ft_tables[C]) ** 2)) for C in workload
@@ -173,9 +179,10 @@ def completed_keys(path):
     return keys
 
 
-def summarize(records):
+def summarize(records, summary_csv=SUMMARY_CSV):
     import pandas as pd
 
+    summary_csv = Path(summary_csv)
     rows = []
     for r in records:
         for method, m in r["methods"].items():
@@ -187,7 +194,8 @@ def summarize(records):
                 **m,
             })
     df = pd.DataFrame(rows)
-    df.to_csv(SUMMARY_CSV, index=False)
+    summary_csv.parent.mkdir(parents=True, exist_ok=True)
+    df.to_csv(summary_csv, index=False)
 
     paired = []
     keys = ["dataset", "epsilon", "seed"]
@@ -218,8 +226,10 @@ def summarize(records):
                 "ft_l1_wins": int(np.sum(np.array(delta_l1) < 0)),
                 "ft_l2_wins": int(np.sum(np.array(delta_l2) < 0)),
             })
-    paired_path = SUMMARY_CSV.with_name(
-        "radial_repair_newds_paired.csv"
+    paired_path = (
+        SUMMARY_CSV.with_name("radial_repair_newds_paired.csv")
+        if summary_csv == SUMMARY_CSV
+        else summary_csv.with_name(summary_csv.stem + "_paired.csv")
     )
     pd.DataFrame(paired).to_csv(paired_path, index=False)
     return df, paired_path
@@ -233,18 +243,21 @@ def main():
                         default=[0.1, 1.0, 4.0])
     parser.add_argument("--seeds", nargs="+", type=int,
                         default=list(range(1001, 1011)))
+    parser.add_argument("--rel", type=float, default=1e-7)
+    parser.add_argument("--jsonl", type=Path, default=RESULT_JSONL)
+    parser.add_argument("--summary-csv", type=Path, default=SUMMARY_CSV)
     parser.add_argument("--summarize-only", action="store_true")
     args = parser.parse_args()
 
-    RESULT_JSONL.parent.mkdir(exist_ok=True)
+    args.jsonl.parent.mkdir(parents=True, exist_ok=True)
     records = []
-    if RESULT_JSONL.exists():
-        with open(RESULT_JSONL) as f:
+    if args.jsonl.exists():
+        with open(args.jsonl) as f:
             records = [json.loads(line) for line in f if line.strip()]
 
     if not args.summarize_only:
-        done = completed_keys(RESULT_JSONL)
-        with open(RESULT_JSONL, "a") as out:
+        done = completed_keys(args.jsonl)
+        with open(args.jsonl, "a") as out:
             for name in args.datasets:
                 for eps in args.epsilons:
                     for seed in args.seeds:
@@ -254,7 +267,8 @@ def main():
                             continue
                         t0 = time.perf_counter()
                         print(f"run {name} eps={eps} seed={seed}", flush=True)
-                        record = evaluate(name, eps, seed)
+                        record = evaluate(name, eps, seed, solver_rel=args.rel)
+                        record["solver_rel"] = args.rel
                         record["wall_time_s"] = time.perf_counter() - t0
                         out.write(json.dumps(record, ensure_ascii=False) + "\n")
                         out.flush()
@@ -270,12 +284,12 @@ def main():
                             flush=True,
                         )
 
-    df, paired_path = summarize(records)
+    df, paired_path = summarize(records, args.summary_csv)
     print(df.groupby(["dataset", "epsilon", "method"])[
         ["mean_l1", "mean_l2", "overlap_max", "objective_over_n2",
          "runtime_s"]
     ].median(numeric_only=True))
-    print(f"\nwrote {SUMMARY_CSV}")
+    print(f"\nwrote {args.summary_csv}")
     print(f"wrote {paired_path}")
 
 
