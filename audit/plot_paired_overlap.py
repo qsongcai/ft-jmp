@@ -10,6 +10,7 @@ by audit/cert_matrixfree.py.
 from __future__ import annotations
 
 import argparse
+import json
 import pickle
 from pathlib import Path
 
@@ -32,16 +33,50 @@ METHOD_STYLE = {
     "FTJMP": {"label": "FT-JMP", "color": "#006d77", "marker": "o"},
 }
 
+JSONL_METHOD_MAP = {
+    "IVW": "IVW_affine",
+    "SIMPLEX": "simplex",
+    "FTJMP": "FTJMP",
+}
+
+
+def load_records(path: Path):
+    if path.suffix == ".jsonl":
+        records = []
+        with path.open() as handle:
+            for line in handle:
+                if not line.strip():
+                    continue
+                row = json.loads(line)
+                records.append({
+                    "name": row["dataset"],
+                    "epsilon": row["epsilon"],
+                    "seed": row["seed"],
+                    "overlap": {
+                        display_name: [
+                            row["methods"][archive_name]["overlap_max"]
+                        ]
+                        for display_name, archive_name in JSONL_METHOD_MAP.items()
+                    },
+                })
+        return records
+
+    with path.open("rb") as handle:
+        return pickle.load(handle)
+
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--input", required=True, help="newds_results_all.pkl")
+    parser.add_argument(
+        "--input",
+        required=True,
+        help="newds_results_all.pkl or radial_repair_newds_rel1e9.jsonl",
+    )
     parser.add_argument("--output", required=True, help="PNG output path")
     parser.add_argument("--epsilon", type=float, default=0.1)
     args = parser.parse_args()
 
-    with Path(args.input).open("rb") as handle:
-        records = pickle.load(handle)
+    records = load_records(Path(args.input))
 
     datasets = [name for name in DATASET_LABELS if any(
         r.get("name") == name and abs(r.get("epsilon", np.nan) - args.epsilon) < 1e-12

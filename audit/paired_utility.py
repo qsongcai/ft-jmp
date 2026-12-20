@@ -5,9 +5,13 @@ comparison is therefore paired: the FT-JMP and SIMP L1 errors come from the same
 noise draw. We report the paired difference, t and bootstrap confidence
 intervals, win counts, and the SIMP overlap error, across the 90 records.
 """
+import argparse
+import json
 import os
 import pickle
 import sys
+
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -20,10 +24,27 @@ OUT = AUDIT_RESULTS
 PICKLE = RESULTS / "newds_results_all.pkl"
 
 
-def load_records():
-    records = pickle.load(open(PICKLE, "rb"))
+def load_records(path=PICKLE):
+    path = str(path)
     rows = []
-    for r in records:
+    if path.endswith(".jsonl"):
+        with open(path) as handle:
+            archive = [json.loads(line) for line in handle if line.strip()]
+        for r in archive:
+            rows.append({
+                "dataset": r["dataset"],
+                "epsilon": r["epsilon"],
+                "seed": r["seed"],
+                "l1_simp": r["methods"]["simplex"]["mean_l1"],
+                "l1_ft": r["methods"]["FTJMP"]["mean_l1"],
+                "simp_overlap_max": r["methods"]["simplex"]["overlap_max"],
+                "ft_overlap_max": r["methods"]["FTJMP"]["overlap_max"],
+            })
+        return pd.DataFrame(rows)
+
+    with open(path, "rb") as handle:
+        archive = pickle.load(handle)
+    for r in archive:
         rows.append({
             "dataset": r["name"],
             "epsilon": r["epsilon"],
@@ -66,7 +87,7 @@ def paired_summary(df):
     return pd.DataFrame(out)
 
 
-def make_figure(df):
+def make_figure(df, output_path=None):
     order = df.groupby(["dataset", "epsilon"]).groups.keys()
     labels, data = [], []
     for (name, eps), g in df.groupby(["dataset", "epsilon"], sort=True):
@@ -84,17 +105,29 @@ def make_figure(df):
     ax.set_title("Paired utility on identical noise; below zero favors FT-JMP")
     plt.xticks(rotation=20, fontsize=9)
     fig.tight_layout()
-    os.makedirs(FIGURES, exist_ok=True)
-    fig.savefig(FIGURES / "paired_utility.png", dpi=150)
+    output_path = Path(output_path) if output_path else FIGURES / "paired_utility.png"
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(output_path, dpi=150)
 
 
 def main():
-    df = load_records()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--input", default=str(PICKLE))
+    parser.add_argument(
+        "--output-csv", default=f"{OUT}/paired_utility_summary.csv"
+    )
+    parser.add_argument(
+        "--output-figure", default=str(FIGURES / "paired_utility.png")
+    )
+    args = parser.parse_args()
+
+    df = load_records(args.input)
     summary = paired_summary(df)
-    summary.to_csv(f"{OUT}/paired_utility_summary.csv", index=False)
-    make_figure(df)
+    Path(args.output_csv).parent.mkdir(parents=True, exist_ok=True)
+    summary.to_csv(args.output_csv, index=False)
+    make_figure(df, args.output_figure)
     print(summary.to_string(index=False))
-    print("\nsaved paired_utility_summary.csv and paired_utility.png")
+    print(f"\nsaved {args.output_csv} and {args.output_figure}")
 
 
 if __name__ == "__main__":
