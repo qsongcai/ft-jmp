@@ -39,6 +39,7 @@ sys.path.insert(0, str(ROOT))
 
 from ftjmp.solver import FTJMP  # noqa: E402
 from loans_transcript import run_loans_transcript  # noqa: E402
+from segment_cert_numerics import segment_certificate_scalars  # noqa: E402
 
 REL = 1e-7
 KS = [64, 128, 256, 512, 768, 1024]
@@ -81,35 +82,21 @@ def segment_certificate(z, eta, T):
         for C in workload
     )
     h_sq = flatten_norm_sq({C: z0[C] - z[C] for C in workload})
-    h = float(np.sqrt(max(h_sq, 0.0)))
-
     eta_z = flatten_dot(eta, z)
     eta_z0 = flatten_dot(eta, z0)
-    b_raw = (eta_z + rho * eta_z0) / (1.0 + rho)
-    b_clipped = bool(-CLIP_TOL <= b_raw < 0.0)
-    b = 0.0 if b_clipped else max(float(b_raw), 0.0)
-
-    a = rho / (1.0 + rho) * h
-    c_current_sq = (
-        2.0 * (1.0 + rho) * b + rho * h_sq
-    ) / (2.0 + rho)
-    c_current = float(np.sqrt(max(c_current_sq, 0.0)))
-    c_seg = 0.5 * (a + np.sqrt(max(a * a + 4.0 * b, 0.0)))
-    g_seg = a + np.sqrt(max(a * a + 2.0 * b, 0.0))
+    scalars = segment_certificate_scalars(
+        rho=rho,
+        h_sq=h_sq,
+        eta_dot_z=eta_z,
+        eta_dot_z0=eta_z0,
+        negative_b_clip_tol=CLIP_TOL,
+    )
 
     return {
         "rho_segment": float(rho),
-        "h_uniform_distance": h,
-        "eta_dot_z": eta_z,
-        "eta_dot_z0": eta_z0,
-        "b_raw": float(b_raw),
-        "b_reported": float(b),
-        "b_clipped": b_clipped,
-        "a_repair": float(a),
-        "C_current": c_current,
-        "C_seg": float(c_seg),
-        "G_seg": float(g_seg),
-        "C_best_diagnostic": float(min(c_current, c_seg, g_seg)),
+        "eta_dot_z": float(eta_z),
+        "eta_dot_z0": float(eta_z0),
+        **scalars,
     }
 
 

@@ -47,6 +47,7 @@ from ftjmp.solver import FTJMP  # noqa: E402
 from ftjmp.postprocess import overlap_discrepancies, utility  # noqa: E402
 from loans_transcript import run_loans_transcript  # noqa: E402
 from radial_repair_qp import negative_rho  # noqa: E402
+from segment_cert_numerics import segment_certificate_scalars  # noqa: E402
 
 CLIP_TOL = 1e-8
 
@@ -129,21 +130,16 @@ def segment_quantities(z, eta, T):
           for C in workload}
     rho = float(negative_rho(z, workload, T))
     h_sq = flatten_norm_sq({C: z0[C] - z[C] for C in workload})
-    h = float(np.sqrt(max(h_sq, 0.0)))
-
     eta_z = flatten_dot(eta, z)
     eta_z0 = flatten_dot(eta, z0)
-    b_raw = (eta_z + rho * eta_z0) / (1.0 + rho)
-    b_clipped = bool(-CLIP_TOL <= b_raw < 0.0)
-    b = 0.0 if b_clipped else max(float(b_raw), 0.0)
-
-    a = rho / (1.0 + rho) * h
-    c_current_sq = (
-        2.0 * (1.0 + rho) * b + rho * h_sq
-    ) / (2.0 + rho)
-    c_current = float(np.sqrt(max(c_current_sq, 0.0)))
-    c_seg = 0.5 * (a + np.sqrt(max(a * a + 4.0 * b, 0.0)))
-    g_seg = a + np.sqrt(max(a * a + 2.0 * b, 0.0))
+    scalars = segment_certificate_scalars(
+        rho=rho,
+        h_sq=h_sq,
+        eta_dot_z=eta_z,
+        eta_dot_z0=eta_z0,
+        negative_b_clip_tol=CLIP_TOL,
+    )
+    a = scalars["a_repair"]
 
     release = {
         C: (z[C] + rho * z0[C]) / (1.0 + rho) for C in workload
@@ -151,17 +147,9 @@ def segment_quantities(z, eta, T):
     displacement = a
     return {
         "rho_segment": rho,
-        "h_uniform_distance": h,
-        "eta_dot_z": eta_z,
-        "eta_dot_z0": eta_z0,
-        "b_raw": float(b_raw),
-        "b_reported": b,
-        "b_clipped": b_clipped,
-        "a_repair": float(a),
-        "C_current": c_current,
-        "C_seg": float(c_seg),
-        "G_seg": float(g_seg),
-        "C_best_diagnostic": float(min(c_current, c_seg, g_seg)),
+        "eta_dot_z": float(eta_z),
+        "eta_dot_z0": float(eta_z0),
+        **scalars,
         "release": release,
         "release_displacement_l2": float(displacement),
         "release_displacement_over_T": float(displacement / T) if T > 0 else None,

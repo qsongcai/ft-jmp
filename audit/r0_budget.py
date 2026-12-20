@@ -45,8 +45,14 @@ def main():
         zcirc = {C: np.full(q[C].shape, T_QP / q[C].size) for C in q}
         n_max = max(q[C].size for C in q)
 
-        r0 = (n_max / (2.0 * T_QP)) * norm_sq(
+        displacement_sq = norm_sq(
             {C: zcirc[C] - z0[C] for C in q})
+        # Weak duality gives Nmax/(2T) * D^2.  Complementarity and the affine
+        # projection identity sharpen the inner-product bound by factor two.
+        r0_weak_duality = (
+            n_max / (2.0 * T_QP) * displacement_sq
+        )
+        r0 = n_max / (4.0 * T_QP) * displacement_sq
 
         # measured optimum and its radius
         t0 = time.perf_counter()
@@ -60,9 +66,18 @@ def main():
             for e in TARGETS}
 
         out[name] = {
-            "R0": r0, "R_measured": r_meas, "R0_valid": r0 >= r_meas,
-            "setup_s": setup_s, "verify_s": verify_s,
-            "n_max": n_max, "budgets_R0": budgets,
+            "R0": r0,
+            "R0_weak_duality": r0_weak_duality,
+            "R0_improvement_factor": (
+                r0_weak_duality / r0 if r0 > 0 else None
+            ),
+            "R_measured": r_meas,
+            "R0_valid": r0 >= r_meas,
+            "setup_s": setup_s,
+            "verify_s": verify_s,
+            "n_max": n_max,
+            "zcirc_z0_distance_sq": displacement_sq,
+            "budgets_R0": budgets,
         }
 
     with open(HERE / "results" / "r0_budget.json", "w") as f:
