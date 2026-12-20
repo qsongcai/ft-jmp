@@ -55,7 +55,10 @@ FIELDNAMES = [
     "mean_l1_before", "mean_l1_release", "mean_l1_delta",
     "mean_l2_before", "mean_l2_release", "displacement_l2",
     "displacement_over_n", "relative_displacement",
-    "uniform_distance_over_n", "cond_tv_solver", "cond_tv_release",
+    "uniform_distance_over_n", "release_accepted",
+    "release_failure_reasons", "release_overlap_tol",
+    "release_total_rel_tol", "total_error_rel",
+    "cond_tv_solver", "cond_tv_release",
     "cond_invalid_solver", "cond_invalid_release", "cond_common_coverage",
 ]
 
@@ -89,6 +92,50 @@ def overlap_max(tables, cols, n):
 
 def total_error_max(tables, T):
     return max(abs(float(np.sum(a)) - T) for a in tables.values())
+
+
+RELEASE_OVERLAP_TOL = 1e-8
+RELEASE_TOTAL_REL_TOL = 1e-8
+
+
+def validate_release(
+    tables,
+    cols,
+    n,
+    T,
+    overlap_tol=RELEASE_OVERLAP_TOL,
+    total_rel_tol=RELEASE_TOTAL_REL_TOL,
+):
+    """Final serialization gate after every clip and rescaling step."""
+    min_value = min_cell(tables)
+    negative_cells = negative_count(tables)
+    overlap = overlap_max(tables, cols, n)
+    total_abs = total_error_max(tables, T)
+    total_scale = max(1.0, abs(float(T)))
+    total_rel = total_abs / total_scale
+    all_finite = all(bool(np.all(np.isfinite(a))) for a in tables.values())
+
+    failures = []
+    if negative_cells != 0:
+        failures.append("negative_cells_after_final_clip")
+    if not all_finite:
+        failures.append("non_finite_cells")
+    if overlap > overlap_tol:
+        failures.append("overlap_tolerance_exceeded")
+    if total_rel > total_rel_tol:
+        failures.append("total_tolerance_exceeded")
+
+    return {
+        "min_after": min_value,
+        "negative_cells_after": negative_cells,
+        "overlap_after": overlap,
+        "total_error_after": total_abs,
+        "total_error_rel": total_rel,
+        "release_accepted": not failures,
+        "release_failure_reasons": ";".join(failures),
+        "release_overlap_tol": overlap_tol,
+        "release_total_rel_tol": total_rel_tol,
+    }
 
 
 def reconstruct_from_eta(solver, q, eta, T):
@@ -230,6 +277,7 @@ def evaluate_run(dataset, epsilon, seed, q, T, true, n, cols, domain,
     utility_release = utility(z_release, true, n)
     displacement = flatten_diff_norm(z_release, z)
     norm_z = flatten_norm(z)
+    release_gate = validate_release(z_release, cols, n, T)
 
     row = {
         "dataset": dataset,
@@ -277,6 +325,7 @@ def evaluate_run(dataset, epsilon, seed, q, T, true, n, cols, domain,
         "cond_invalid_release": "",
         "cond_common_coverage": "",
     }
+    row.update(release_gate)
 
     if dataset == "adult":
         row.update(conditional_metrics(
