@@ -1,4 +1,4 @@
-# Joint Euclidean Projection for Nonnegative and Consistent Marginal Tables in Differentially Private Releases
+# Fixed-Total Joint Projection of Differentially Private Marginal Tables with A Posteriori Distance Certificates
 
 This repository contains the reference implementation of the FT-JMP solver.
 FT-JMP is a post-processing step for the marginal tables produced by the
