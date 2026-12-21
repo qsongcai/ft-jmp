@@ -1,0 +1,52 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2.4cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{mathptmx}
+\usepackage[hidelinks]{hyperref}
+\setlength{\parskip}{0.55em}
+\setlength{\parindent}{0pt}
+
+\begin{document}
+
+\hfill \today
+
+\vspace{0.4em}
+
+The Editor-in-Chief\\
+Information Sciences\\
+Elsevier
+
+\vspace{0.6em}
+
+Dear Editor-in-Chief,
+
+We submit our manuscript entitled \textbf{Fixed-Total Joint Projection of Differentially Private Marginal Tables with A Posteriori Distance Certificates} for consideration as a research article in \emph{Information Sciences}.
+
+Differentially private marginal releases can contain negative cells. Independent simplex repair restores nonnegativity table by table but can break shared-marginal consistency. FT-JMP instead minimizes Euclidean displacement from the released tables subject to nonnegativity, a common total, and local overlap consistency. It is a post-processing operation on an accounted private transcript and requires no additional privacy budget.
+
+The method exploits a shared Helmert representation that diagonalizes the workload-induced Gram matrix and supports a matrix-free dual solver with a unit step size. We establish an $O(J^{-1})$ dual objective gap and an $O(J^{-1/2})$ primal-distance bound after $J$ updates under arbitrary restart schedules. A computable a posteriori bound and a deterministic segment correction provide distance certificates for finite solver candidates and segment endpoints without requiring an optimal multiplier or a Hoffman constant. A separate numerical release gate checks the final repaired vectors.
+
+The empirical evaluation reports both favorable and unfavorable results. On paired private releases, FT-JMP yields seven clear mean-$L_1$ reductions relative to independent simplex repair, one practical tie, and one reversal across nine dataset-budget settings. Additional Loans experiments show that the utility advantage depends on the workload, while a $K=1660$ workload contains 10.23 million cells and completes projection and numerical verification with approximately 971 MiB peak memory.
+
+The manuscript clearly distinguishes exact arithmetic statements from finite-precision diagnostics, solver candidates from release-ready tables, projection error from downstream utility, and single-run scale measurements from repeated-seed comparisons. It also states the cyclic-workload realizability boundary and the limited scope of the runtime and baseline comparisons.
+
+This manuscript is original, has not been published previously, and is not under consideration by another journal. All authors have read and approved the submission. The authors declare no competing financial interests or personal relationships that could have influenced the work. Public data, code, experiment scripts, and result records are available at \url{https://github.com/qsongcai/ft-jmp}.
+
+Thank you for your time and consideration.
+
+\vspace{0.8em}
+
+Sincerely,
+
+\vspace{1.2em}
+
+\textbf{Qingsong Cai}, on behalf of all authors\\
+Qingsong Cai, Tianze Hao, Jieping Lu\\
+School of Computer and Artificial Intelligence\\
+Beijing Technology and Business University\\
+Beijing, China\\
+Email: \texttt{caiqs@btbu.edu.cn}
+
+\end{document}

@@ -1,0 +1,59 @@
+\begin{thebibliography}{1}
+\expandafter\ifx\csname url\endcsname\relax
+  \def\url#1{\texttt{#1}}\fi
+\expandafter\ifx\csname urlprefix\endcsname\relax\def\urlprefix{URL }\fi
+\expandafter\ifx\csname href\endcsname\relax
+  \def\href#1#2{#2} \def\path#1{#1}\fi
+
+\bibitem{r1}
+C.~Dwork, A.~Roth, The Algorithmic Foundations of Differential Privacy, Vol.~9
+  of Foundations and Trends in Theoretical Computer Science, Now Publishers,
+  2014.
+
+\bibitem{r35}
+C.~F. Van~Loan, The ubiquitous {Kronecker} product, Journal of Computational
+  and Applied Mathematics 123~(1--2) (2000) 85--100.
+\newblock \href {https://doi.org/10.1016/S0377-0427(00)00393-9}
+  {\path{doi:10.1016/S0377-0427(00)00393-9}}.
+
+\bibitem{r17}
+B.~O'Donoghue, E.~Cand{\`e}s, Adaptive restart for accelerated gradient
+  schemes, Foundations of Computational Mathematics 15~(3) (2015) 715--732.
+
+\bibitem{r16}
+A.~Beck, M.~Teboulle, A fast iterative shrinkage-thresholding algorithm for
+  linear inverse problems, SIAM Journal on Imaging Sciences 2~(1) (2009)
+  183--202.
+
+\bibitem{r29}
+O.~Fercoq, Z.~Qu, Adaptive restart of accelerated gradient methods under local
+  quadratic growth condition, IMA Journal of Numerical Analysis 39~(4) (2019)
+  2069--2095.
+\newblock \href {https://doi.org/10.1093/imanum/drz007}
+  {\path{doi:10.1093/imanum/drz007}}.
+
+\bibitem{r28}
+A.~J. Hoffman, On approximate solutions of systems of linear inequalities,
+  Journal of Research of the National Bureau of Standards 49~(4) (1952)
+  263--265.
+\newblock \href {https://doi.org/10.6028/jres.049.027}
+  {\path{doi:10.6028/jres.049.027}}.
+
+\bibitem{r3}
+R.~McKenna, B.~Mullins, D.~Sheldon, et~al., {AIM}: An adaptive and iterative
+  mechanism for differentially private synthetic data, Proceedings of the VLDB
+  Endowment 15~(11) (2022) 2599--2612.
+
+\bibitem{r20}
+M.~Hay, A.~Machanavajjhala, G.~Miklau, et~al., Principled evaluation of
+  differentially private algorithms using {DPBench}, in: Proceedings of the ACM
+  SIGMOD International Conference on Management of Data, 2016, pp. 139--154.
+
+\bibitem{r19}
+B.~Becker, R.~Kohavi,
+  \href{https://archive.ics.uci.edu/dataset/2/adult}{Adult}, UCI Machine
+  Learning Repository, accessed: 2026-12-21 (1996).
+\newblock \href {https://doi.org/10.24432/C5XW20} {\path{doi:10.24432/C5XW20}}.
+\newline\urlprefix\url{https://archive.ics.uci.edu/dataset/2/adult}
+
+\end{thebibliography}

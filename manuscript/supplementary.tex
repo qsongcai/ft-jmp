@@ -1,0 +1,2237 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage[hidelinks]{hyperref}
+\hypersetup{pdftitle={Supplementary Material for Fixed-Total Joint Projection of Differentially Private Marginal Tables with A Posteriori Distance Certificates},pdfauthor={Qingsong Cai, Tianze Hao, Jieping Lu}}
+\usepackage{xr-hyper}
+\externaldocument[][nocite]{ftjmp}
+\usepackage{xurl}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{lscape}
+\usepackage{caption}
+\usepackage{rotating}
+\usepackage{multicol}
+\usepackage{bm}
+
+\DeclareMathOperator*{\argmin}{arg\,min}
+\DeclareMathOperator{\diag}{diag}
+\DeclareMathOperator{\proj}{proj}
+\DeclareMathOperator{\range}{range}
+\DeclareMathOperator{\tr}{tr}
+\DeclareMathOperator{\var}{var}
+\DeclareMathOperator{\cov}{cov}
+
+\captionsetup{font=small,labelfont=bf}
+\setlength{\textfloatsep}{8pt plus 2pt minus 2pt}
+\setlength{\floatsep}{7pt plus 2pt minus 2pt}
+\setlength{\intextsep}{8pt plus 2pt minus 2pt}
+\setlength{\abovecaptionskip}{4pt}
+\setlength{\belowcaptionskip}{0pt}
+\renewcommand{\thetable}{S\arabic{table}}
+\renewcommand{\thesection}{\Alph{section}}
+\renewcommand{\thefigure}{S\arabic{figure}}
+\numberwithin{equation}{section}
+
+\title{\vspace{-1.2cm}\textbf{Supplementary Material for}\\[2pt]
+\large Fixed-Total Joint Projection of Differentially Private Marginal Tables with A Posteriori Distance Certificates}
+\author{Qingsong Cai, Tianze Hao, Jieping Lu\\[2pt]\normalsize School of Computer and Artificial Intelligence, Beijing Technology and Business University}
+\date{}
+
+\setlength{\emergencystretch}{3em}
+\begin{document}
+\maketitle
+\vspace{-1.0cm}
+
+This supplement is organized into seven groups: implementation conventions, shared-coordinate geometry, convergence analysis, certificates and release verification, formulation comparisons and realizability, additional experiments, and the reproducibility index. Proofs and protocol details are retained; command logs, per-run archives, and historical provenance are maintained in the public repository.
+
+\section{Algorithm and implementation conventions}
+\subsection{Complete FT-JMP pseudocode}
+\label{sec:s6_algo}
+
+This section prints the restarted dual APG loop implemented in \path{ftjmp/solver.py}. Variable definitions are in Sections~\ref{sec:residual} and~\ref{sec:solver} of the main text. Iteration indices below are zero based to match the implementation.
+
+\begin{center}
+\parbox{0.98\textwidth}{
+\hrule\vspace{0.5em}
+\textbf{Algorithm 1 (FT-JMP solve, restarted dual APG).}\\[0.4em]
+\textbf{Input:} released tables $\mathbf q$, fixed total $T$, iteration cap $J$, relative tolerance $\mathrm{rel}$, check period $50$.\\
+\textbf{Output:} candidate tables $\bm\mu$, final dual point $\bm\eta$, and executed iteration count. The implementation does not return a solver-generated certificate or named exit status; KKT verification, direct-feasibility classification, and distance certificates are assigned by separate programs after return.\\[0.3em]
+\textbf{Boundary cases before the loop.} If $T=0$, non-negativity and the fixed total force every cell to zero; return the all-zero collection, zero multipliers, and zero iterations. The separate verifier classifies this branch as direct feasibility rather than applying the positive-total stationarity test. If the workload is empty, return the empty collection; a positive total with an empty workload is rejected by the caller.\\[0.3em]
+\begin{enumerate}
+\item Initialize $\bm\eta^{(0)}=\mathbf 0$, $\mathbf v^{(0)}=\mathbf 0$, $t_0=1$, precompute $A^{\top}\mathbf q$, and set the stored checkpoint $\bm\mu_{\mathrm{prev}}$ to empty.
+\item For $k=0,1,\ldots,J-1$, recover the primal blocks at the extrapolation point: the total block is $T$ and each free block is
+\[
+\mathbf x_S^{(k)}
+=\frac{\left[A_F^\top(\mathbf q+\mathbf v^{(k)})\right]_S}{w_S}.
+\]
+The constant vector $A_F^\top\mathbf q$ is precomputed once. Compute $\mathbf g^{(k)}=A\mathbf x^{(k)}$.
+\item Take the projected dual gradient step $\bm\eta^{(k+1)}=[\mathbf v^{(k)}-\mathbf g^{(k)}]_+$.
+\item Compute the restart inner product
+\[
+\Delta_k=\sum_{C\in W}(\mathbf v_C^{(k)}-\bm\eta_C^{(k+1)})^{\top}(\bm\eta_C^{(k+1)}-\bm\eta_C^{(k)}).
+\]
+If $\Delta_k>0$, restart the momentum: set $t_{k+1}=1$ and $\mathbf v^{(k+1)}=\bm\eta^{(k+1)}$. Otherwise apply the FISTA update
+\[
+t_{k+1}=\frac{1+\sqrt{1+4t_k^2}}{2},\qquad
+\mathbf v^{(k+1)}=\bm\eta^{(k+1)}+\frac{t_k-1}{t_{k+1}}(\bm\eta^{(k+1)}-\bm\eta^{(k)}).
+\]
+The restart changes only the next extrapolation point $\mathbf v^{(k+1)}$; it does not alter the current proximal point $\bm\eta^{(k+1)}$, which remains the candidate used at this iteration.
+\item If $(k+1)$ is a multiple of $50$, reconstruct the primal candidate at the current dual point, $\bm\mu=A\mathbf x(\bm\eta^{(k+1)})$, and set $\mathrm{scale}=\max_C\|\bm\mu_C\|_\infty+1$ and $\mathrm{feas}=\min_{C,i}\mu_{C,i}$. When $\bm\mu_{\mathrm{prev}}$ is non-empty and both
+\[
+\max_C\|\bm\mu_C-\bm\mu_{\mathrm{prev},C}\|_\infty\le \mathrm{rel}\cdot\mathrm{scale},
+\qquad
+\mathrm{feas}\ge-\mathrm{rel}\cdot\mathrm{scale}
+\]
+hold, leave the loop through the convergence checkpoint. Whether or not the test passes, store this $\bm\mu$ as $\bm\mu_{\mathrm{prev}}$. The iteration cap is checked by the loop itself, so a cap that is not a multiple of $50$ still terminates.
+\item After the loop, reconstruct $\bm\mu=A\mathbf x(\bm\eta)$ at the final dual point and return $\bm\mu$, $\bm\eta$, and the executed iteration count. Reaching the cap without the checkpoint test passing does not produce a KKT acceptance label; the independent verifier determines whether the returned point passes its residual thresholds.
+\end{enumerate}
+\vspace{0.2em}\hrule
+}
+\end{center}
+
+The independent KKT verifier reads the returned $\bm\mu$ and $\bm\eta$ without calling this loop and reports its own normalized residual and pass/fail state. The optional consistency-preserving non-negative repair and the distance certificate are post-solve steps and do not change the iteration count or the restart decisions above. A separate movement-only stopping option in the implementation compares successive dual points; all reported experiments use the primal checkpoint rule in step~5.
+
+\subsection{Differential privacy post-processing}
+\label{app:E}
+
+Differential privacy is closed under deterministic post-processing: if $\mathcal M_{\mathrm{DP}}$ is $(\varepsilon,\delta)$-differentially private and $f$ is a data-independent measurable function, then $f\circ\mathcal M_{\mathrm{DP}}$ is $(\varepsilon,\delta)$-differentially private~\cite{r1}. The FT-JMP map is such a function of the released transcript. Given the IVW tables $\mathbf q$, the empty-set estimate $\widetilde N$, and the public or accounted workload and domains, it forms $t=\max(\widetilde N,0)$ and runs the deterministic projection $S(\mathbf q,t)$, including the all-zero branch when $t=0$. The finite-precision iteration uses fixed parameters and no data-dependent randomness. It reads no raw record and makes no new measurement, so it adds no privacy budget to inputs that already satisfy the DP accounting condition. Every data-dependent input, including an adaptively selected workload, must be part of the same accounted transcript or covered by composition across separately released DP inputs. Replacing $\widetilde N$ or $\mathbf q$ by an unprotected statistic computed from raw data, supplying an unaccounted data-dependent workload, or adding another unaccounted private side input lies outside this argument. Privacy closure bounds only the incremental privacy loss of the FT-JMP map. The clipped zero-total output is the unique feasible point under the clipped nonnegative common-total model and can have large table error, so privacy closure does not establish statistical utility.
+
+\bibliographystyle{elsarticle-num}
+
+\section{Shared-coordinate geometry and complexity}
+\subsection{Helmert spectral properties}
+\label{app:C}
+
+This appendix establishes the two algebraic facts used elsewhere in the paper. Proposition B.1 identifies the column space of the free forward operator with the null space of the equality constraints, and Proposition B.2 gives the block-diagonal form of the Gram matrix. The notation is that of Section~\ref{sec:residual} of the main text: $W$ is the workload, $D=\bigcup_{C\in W}2^C$ is the down-closure, $Q_a$ is the $n_a\times(n_a-1)$ orthonormal zero-sum basis with $Q_a^{\top}Q_a=I$ and $\mathbf 1^{\top}Q_a=\mathbf 0$, and $\mathbf u_a=\mathbf 1_{n_a}/n_a$ spans the constant direction with $\mathbf u_a^{\top}\mathbf u_a=1/n_a$ and $Q_a^{\top}\mathbf u_a=\mathbf 0$. For a block $S\in D$ write
+\[
+m_S=\prod_{a\in S}(n_a-1),\qquad m_{\varnothing}=1.
+\]
+The forward operator $A$ stacks every released table as $\bm\mu=A\mathbf x$, with $\bm\mu_C=\sum_{S\subseteq C}A_{C,S}\mathbf x_S$. Let $A_F$ denote the free forward operator obtained by deleting the empty block, so that $A_F$ acts only on the coordinates $(\mathbf x_S)_{S\neq\varnothing}$.
+
+\subsubsection{The free Helmert columns span the constraint null space}
+\label{app:C1}
+
+\textbf{Proposition B.1 (column-space identity).} The column space of the free forward operator is the null space of the equality constraints:
+\[
+\operatorname{range}(A_F)=\ker E.
+\]
+
+\textit{Proof.} In the full pairwise-overlap model used by the formulation and the dense reference implementation, the homogeneous equality conditions $E\mathbf z=\mathbf 0$ are, explicitly,
+\begin{itemize}
+\item[(i)] $\mathbf 1^{\top}\mathbf z_C=0$ for every table $C\in W$, and
+\item[(ii)] $\Pi_{C\to I}\mathbf z_C=\Pi_{C'\to I}\mathbf z_{C'}$ for $I=C\cap C'\neq\varnothing$ and every pair $C,C'\in W$.
+\end{itemize}
+Equalities on a coarser overlap $J\subseteq I$ are not separate primitive rows. They follow by applying $\Pi_{I\to J}$ to the equality on $I$ and using transitivity of marginalization.
+
+\emph{First, $\operatorname{range}(A_F)\subseteq\ker E$.} Take a column of a free block $S\neq\varnothing$, which equals a column of $A_{C,S}$ on each table $C\supseteq S$ and zero on every other table. On a table carrying the column, the array has a factor from $Q_a$ at every attribute $a\in S$, and at least one such attribute exists. Since $\mathbf 1^{\top}Q_a=\mathbf 0$, summing the column over that axis gives zero, and the total over the table is zero, which gives (i). For an overlap $I=C\cap C'$, a shared free block satisfies $S\subseteq I$. The marginalization lemma of Section~\ref{sec:residual} of the main text shows that its marginal onto $I$ is the corresponding block column on $I$. The same bases $Q_a,\mathbf u_a$ and the same global attribute order are reused in every table, so this marginal is identical coordinate by coordinate in $C$ and $C'$. Blocks not contained in $I$ marginalize to zero on $I$. Their difference is therefore zero, which gives (ii). Linear combinations preserve both conditions.
+
+\emph{Next, $\ker E\subseteq\operatorname{range}(A_F)$.} Let $\mathbf z\in\ker E$. On each table $C$, expand $\mathbf z_C$ in the per-axis basis $\{\mathbf u_a,Q_a\}$, which is an orthogonal basis of the table grid because the columns of $Q_a$ span the zero-sum complement of the constant direction. This gives a unique expansion
+\[
+\mathbf z_C=\sum_{S\subseteq C}A_{C,S}\mathbf c_{C,S}.
+\]
+Condition (i) forces $\mathbf c_{C,\varnothing}=0$: the empty block is the only block direction with a nonzero total, since $\mathbf 1^{\top}A_{C,\varnothing}=1$, while every free block has total zero. For a pair $C,C'$, let $I=C\cap C'$. By Lemma~3 of the main text, the marginal of the expansion above on $I$ is
+\[
+\Pi_{C\to I}\mathbf z_C=\sum_{T\subseteq I}A_{I,T}\mathbf c_{C,T}.
+\]
+The arrays $\{A_{I,T}\}_{T\subseteq I}$ are the tensor-product basis of the grid on $I$ and are linearly independent. Equating this expression with the corresponding marginal from $C'$ and matching coefficients term by term gives $\mathbf c_{C,T}=\mathbf c_{C',T}$ for every $T\subseteq I$. For a free block $S$ shared by $C$ and $C'$, $S\subseteq I$, so in particular $\mathbf c_{C,S}=\mathbf c_{C',S}$. Applying this pairwise argument identifies one coefficient $\mathbf x_S$ across all tables containing $S$. If only one table contains $S$, this coefficient is simply that table's own $\mathbf c_{C,S}$. Once every shared free block carries one common coefficient, the marginal on any overlap $I$ equals $\sum_{T\subseteq I}A_{I,T}\mathbf x_T$, which depends only on $I$ and not on the originating table. Therefore all primitive overlap equalities and all coarser marginal equalities implied by them hold. Therefore
+\[
+\mathbf z_C=\sum_{\varnothing\neq S\subseteq C}A_{C,S}\mathbf x_S,
+\]
+that is, $\mathbf z=A_F\mathbf x_F$ for $\mathbf x_F=(\mathbf x_S)_{S\neq\varnothing}$. The two inclusions give the claimed identity. \hfill$\square$
+
+\paragraph{Scope of the identity} The argument uses only the down-closure $D$ and Lemma~3 of the main text, and does not assume that tables have equal order or that every table is maximal. Tables of different orders and non-maximal tables therefore enter through the same block coefficients. Duplicate tables sharing one attribute set are removed or fused before the projection as stated in Supplementary Section~\ref{app:D4}, so the proof is applied to the de-duplicated released-view workload. This is a general algebraic identity over the tensor-product basis, not an inference drawn from numerical cross-checks. The algebraic argument has no table-order restriction. The current matrix-free implementation enumerates blocks up to the one-, two-, and three-way orders used in the experiments. It is not a complete arbitrary-order release, and higher-order support requires block enumeration, indexing, and coefficient-storage extensions even though it does not change Proposition~B.1.
+
+\paragraph{Selected overlap constraints} The identity $\operatorname{range}(A_F)=\ker E$ assumes that $E$ is the full pairwise-intersection system above or its marginal closure. Suppose instead that the caller supplies only selected overlap marginals $\mathcal J_{\mathrm{sel}}$. Marginal consistency on $J\in\mathcal J_{\mathrm{sel}}$ also imposes consistency on every $S\subseteq J$, so the effective family is closed under taking subsets. For each block $S$, its coefficient is shared only among table occurrences connected by these constrained marginals. Occurrences not connected through a constraint containing $S$ retain table-private coefficients. Sharing one global $\mathbf x_S$ across every table that happens to contain $S$ would then impose an additional equality absent from the selected-constraint problem. The dense reference implementation in \path{audit/explicit_model.py} builds the full pairwise intersections, and the matrix-free solver shares every down-closure block, so both correspond to the closed full-overlap formulation. Query marginals used only for evaluation do not add optimization constraints.
+
+\paragraph{Rank and compressed equality layouts}
+The same column-space identity implies
+\[
+\operatorname{rank}(E)=M-r_F,\qquad
+r_F=\sum_{\varnothing\neq S\in D}\prod_{a\in S}(n_a-1).
+\]
+Thus a materialized pairwise system can contain many linearly dependent rows. Replacing all comparisons for a shared block by star equalities against one reference marginal, or introducing one auxiliary marginal vector $\boldsymbol\theta_S$, changes the sparse representation and factorization but not the common affine solution set. These compressed systems can still contain transitive or coarser-marginal redundancy, so their row counts need not equal $\operatorname{rank}(E)$. Exact Loans counts and the deterministic sparse-QP equivalence check are reported in Section~\ref{sec:s53}.
+
+\subsubsection{The block-diagonal Gram identity}
+\label{app:C2}
+
+\textbf{Proposition B.2 (block-diagonal Gram matrix).} The blocks are pairwise orthogonal and
+\[
+A^{\top}A=\operatorname{diag}_{S\in D}\bigl(w_S I_{m_S}\bigr),\qquad
+w_S=\sum_{\substack{C\in W\\S\subseteq C}}\prod_{a\in C\setminus S}\frac1{n_a}.
+\]
+
+\textit{Proof.} The $(S,U)$ block of the Gram matrix is
+\[
+(A^{\top}A)_{S,U}=\sum_{C\in W}A_{C,S}^{\top}A_{C,U},
+\]
+where a term is absent whenever the corresponding block is not contained in $C$. Using the transpose-product rule for Kronecker matrices~\cite{r35},
+\[
+A_{C,S}^{\top}A_{C,U}
+=\bigotimes_{a\in C}B_{C,S,a}^{\top}B_{C,U,a}.
+\]
+The factor at an attribute takes one of four forms:
+\begin{itemize}
+\item $Q_a^{\top}Q_a=I_{n_a-1}$ when $a\in S\cap U$;
+\item $Q_a^{\top}\mathbf u_a=\mathbf 0$ when $a\in S\setminus U$;
+\item $\mathbf u_a^{\top}Q_a=\mathbf 0$ when $a\in U\setminus S$;
+\item $\mathbf u_a^{\top}\mathbf u_a=1/n_a$ when $a\in C\setminus(S\cup U)$.
+\end{itemize}
+If $S\neq U$, the symmetric difference $S\triangle U$ is nonempty, so one of the zero factors appears and the whole Kronecker product is the zero matrix. If $S=U$, no zero factor appears and
+\[
+A_{C,S}^{\top}A_{C,S}
+=\left(\bigotimes_{a\in S}I_{n_a-1}\right)
+ \left(\bigotimes_{a\in C\setminus S}\frac1{n_a}\right)
+=\left(\prod_{a\in C\setminus S}\frac1{n_a}\right)I_{m_S}.
+\]
+Summing over the tables that contain $S$ gives the scalar $w_S$ multiplying $I_{m_S}$, and collecting the blocks yields the stated diagonal form. The free part is correspondingly
+\[
+A_F^{\top}A_F=\operatorname{diag}_{S\neq\varnothing}\bigl(w_S I_{m_S}\bigr).
+\]
+\hfill$\square$
+
+\subsubsection{Positivity, the free-coordinate condition number, and its scope}
+\label{app:C3}
+
+Every $S\in D$ belongs to at least one workload table, so $w_S>0$. Proposition~B.2 therefore implies that $A^\top A$ is positive definite, with eigenvalue $w_S$ repeated $m_S$ times, and that the block update division by $w_S$ is well defined. On free blocks,
+\[
+\kappa_F=\frac{w_{\max}}{w_{\min}},\qquad
+w_{\max}=\max_{S\neq\varnothing,m_S>0}w_S,\quad
+w_{\min}=\min_{S\neq\varnothing,m_S>0}w_S.
+\]
+For the domains $2,3,4$ and workload $\{ab,bc,abc\}$, \path{audit/unequal_gram_check.py} gives $w_{\min}=w_{ac}=1/3$, $w_{\max}=w_{bc}=3/2$, and $\kappa_F=4.5$; the assembled Gram matrix has maximum diagonal deviation $2.2\times10^{-15}$ and off-diagonal entry $1.8\times10^{-16}$.
+
+The free-coordinate projector
+\[
+P_0=A_F(A_F^\top A_F)^{-1}A_F^\top
+\]
+is symmetric and idempotent, has eigenvalues in $\{0,1\}$, and equals the projector onto the reduced affine equality nullspace by Proposition~B.1. Its norm is at most one, which gives the unit gradient Lipschitz constant. The internal scale ratio $\kappa_F$ is not a theorem-based bound on APG iteration count; any relation to measured iterations is empirical. In the degenerate one-block case the free condition number is undefined and the free projector is zero.
+
+\subsubsection{Operator arithmetic and space: proof}
+\label{app:C4}
+
+Let $R_C$ copy and arrange global blocks into table $C$, and let $B_a=[\mathbf u_a,Q_a]$ collect the normalized constant direction and the orthonormal Helmert contrasts. Its columns are mutually orthogonal but are not all unit norm because $\|\mathbf u_a\|_2^2=1/n_a$. Then
+\[
+A_C=\Big(\bigotimes_{a\in C}B_a\Big)R_C,\qquad
+A^\top\mathbf y=\sum_C R_C^\top
+\Big(\bigotimes_{a\in C}B_a^\top\Big)\mathbf y_C.
+\]
+The map $R_C$ is index-only, and $B_a^\top B_a=\operatorname{diag}(1/n_a,I_{n_a-1})$. Here $N_C=\prod_{a\in C}n_a$, $M=\sum_{C\in W}N_C$, $k_{\max}=\max_{C\in W}|C|$, and $d_{\max}=\max_a n_a$. For $n_a=1$, the contrast matrix $Q_a$ has zero columns and the same formulas remain valid with an empty block.
+
+An axis of size $n_a$ uses $N_C/n_a$ matrix-vector products, costing $N_C(2n_a-1)$ operations. Including block assembly, one forward or adjoint evaluation costs
+\[
+N_C\Big[1+\sum_{a\in C}(2n_a-1)\Big].
+\]
+Let $r$ be the number of shared free coordinates. Tensor dimensions and the non-empty workload imply $r+1\le M$. Summing over tables and using $n_a\le d_{\max}$ and $|C|\le k_{\max}$ gives
+\[
+\tau_A,\tau_{A^\top}\le[1+k_{\max}(2d_{\max}-1)]M=O(k_{\max}d_{\max}M).
+\]
+The working storage is $O(M+r+d_{\max}^3)$, which is $O(M+d_{\max}^3)$ because $r\le M$. Table grids, index lists, and one transform output are $O(M)$, the shared coefficient vector is $O(r)$, and cached bases over at most $d_{\max}$ distinct domain sizes are $O(d_{\max}^3)$. The operation count is for one transform and does not include solver iterations, setup, or verification. The implementation uses explicit dense per-table indexing rather than compressed sparse storage, and its released block enumeration covers the one-, two-, and three-way blocks in the evaluated workloads. A prefix-sum recurrence could reduce the arithmetic to $O(k_{\max}M)$, but that variant is outside the implemented scope.
+
+\section{Dual convergence analysis}
+\subsection{Convergence of the dual APG}
+\label{app:B}
+\subsubsection{The dual problem and its smoothness}
+\label{app:B1}
+
+\paragraph{Notation} To keep the signs and the primal recovery explicit, write $\phi(\boldsymbol\eta):=-\mathcal D(\boldsymbol\eta)$ for the convex function the solver minimizes, so $\nabla\phi(\boldsymbol\eta)=\mathbf z_{\boldsymbol\eta}$. Write the primal point recovered from the Helmert forward map as $A\mathbf x(\boldsymbol\eta)=\mathbf z_{\boldsymbol\eta}=\Pi_{\mathcal A}(\mathbf q+\boldsymbol\eta)$. The quantity $f(\mathbf z)-\mathcal D(\boldsymbol\eta)$ is written uniformly for a candidate $\mathbf z$ and a dual feasible $\boldsymbol\eta$. When $\mathbf z$ is a feasible point of $\mathcal F$, weak duality makes it non-negative and it is the primal-dual gap. When $\mathbf z$ is not feasible, the same expression is a signed diagnostic and can be negative, so it is not called a gap.
+
+The dual objective introduced in Section~\ref{app:A} is
+\[
+\mathcal D(\boldsymbol\eta)=\min_{\mathbf z\in\mathcal A}L(\mathbf z,\boldsymbol\eta),
+\qquad \boldsymbol\eta\ge 0,
+\]
+and the dual solver maximizes $\mathcal D$ over the non-negative cone. Completing the square inside the affine set gives
+\[
+L(\mathbf z,\boldsymbol\eta)
+=\tfrac12\|\mathbf z-(\mathbf q+\boldsymbol\eta)\|_2^2
+-\mathbf q^{T}\boldsymbol\eta-\tfrac12\|\boldsymbol\eta\|_2^2,
+\]
+so the inner minimizer and the dual value are
+\[
+\mathbf z_{\boldsymbol\eta}=\Pi_{\mathcal A}(\mathbf q+\boldsymbol\eta),
+\qquad
+\mathcal D(\boldsymbol\eta)=\tfrac12\|\mathbf z_{\boldsymbol\eta}-(\mathbf q+\boldsymbol\eta)\|_2^2
+-\mathbf q^{T}\boldsymbol\eta-\tfrac12\|\boldsymbol\eta\|_2^2,
+\]
+where $\Pi_{\mathcal A}$ is the Euclidean projection onto the equality-feasible affine set.
+
+\textbf{Proposition C.1 (concavity and one-Lipschitz gradient).} The dual function $\mathcal D$ is concave and continuously differentiable on all of $\mathbb R^M$, with
+\[
+\nabla \mathcal D(\boldsymbol\eta)=-\mathbf z_{\boldsymbol\eta},
+\qquad
+\|\nabla \mathcal D(\boldsymbol\eta)-\nabla \mathcal D(\boldsymbol\eta')\|_2
+\le \|\boldsymbol\eta-\boldsymbol\eta'\|_2.
+\]
+The gradient exists on the whole space because the inner minimum is attained for every $\boldsymbol\eta$. Dual feasibility is imposed separately through the nonnegative-orthant constraint, which enters only in the proximal step, so an extrapolation point that leaves the cone is admissible for $\mathcal D$.
+
+\textit{Proof.} Differentiability and the gradient expression follow from the envelope (Danskin) theorem applied to the uniquely attained inner minimum. Concavity holds because $\mathcal D$ is the pointwise minimum of functions affine in $\boldsymbol\eta$. Since a Euclidean projection is non-expansive,
+\[
+\|\mathbf z_{\boldsymbol\eta}-\mathbf z_{\boldsymbol\eta'}\|_2
+=\|\Pi_{\mathcal A}(\mathbf q+\boldsymbol\eta)-\Pi_{\mathcal A}(\mathbf q+\boldsymbol\eta')\|_2
+\le\|\boldsymbol\eta-\boldsymbol\eta'\|_2,
+\]
+which is the displayed Lipschitz bound with constant $L=1$. $\square$
+
+\subsubsection{The iteration, the non-negative projection, and restart}
+\label{app:B2}
+
+Let $g(\boldsymbol\eta)=-\mathcal D(\boldsymbol\eta)$, which is convex with an $L=1$ Lipschitz gradient, and let $\Pi_+$ be coordinate-wise clipping. At an extrapolation point $\mathbf v_k$,
+\[
+\boldsymbol\eta_{k+1}
+=\Pi_+\!\big(\mathbf v_k-\nabla g(\mathbf v_k)\big)
+=\Pi_+(\mathbf v_k-\mathbf z_{\mathbf v_k}).
+\]
+If the restart test of Eq.~(12) in the main text is not triggered, the FISTA momentum uses
+\[
+\mathbf v_{k+1}=\boldsymbol\eta_{k+1}
++a_{k+1}(\boldsymbol\eta_{k+1}-\boldsymbol\eta_k),\qquad
+a_{k+1}=\frac{t_k-1}{t_{k+1}},\qquad
+t_{k+1}=\frac{1+\sqrt{1+4t_k^2}}2.
+\]
+A restart sets $t_{k+1}=1$ and $\mathbf v_{k+1}=\boldsymbol\eta_{k+1}$.
+
+\textbf{Proposition C.2 (restart is a valid re-initialization).} The reset starts the FISTA recursion from a feasible proximal-gradient point and does not require a separate convergence theorem for the restarted sequence.
+
+\textit{Proof.} The clip is the projection onto a closed convex cone and is non-expansive. The restart inner product is the gradient-mapping criterion of adaptive restart~\cite{r17}, indicating that the momentum direction and the proximal update disagree. Resetting $t$ to one therefore restores the initial FISTA state at $\boldsymbol\eta_{k+1}$, which is the segment origin used in Proposition~C.3. $\square$
+
+\subsubsection{Within-segment function-value estimate and the scope of local convergence}
+\label{app:B3}
+
+\textbf{Proposition C.3 (within-segment function-value estimate).} For an uninterrupted segment beginning at restart point $\boldsymbol\eta_r$, after $j\ge1$ completed proximal updates and with no intervening restart,
+\[
+\mathcal D^\star-\mathcal D(\boldsymbol\eta_{r+j})
+\le \frac{2\|\boldsymbol\eta_r-\boldsymbol\eta^\star\|_2^2}{(j+1)^2}.
+\]
+
+\textit{Proof.} This is the constant-step proximal-gradient FISTA bound~\cite{r16} for a $1$-smooth convex objective over the non-negative cone, with $t_0=1$ at the feasible segment origin. The estimate applies only for $j\ge1$ and is not carried across a later restart. At $j=0$ the restart-point gap is arbitrary, and the proposition does not claim a global rate for the adaptively restarted sequence. $\square$
+
+The segment estimate is a local ingredient. Section~\ref{app:B4} combines it with a segment-wise potential argument for arbitrary restart schedules.
+
+\subsubsection{Global convergence under arbitrary restart schedule}
+\label{app:B4}
+
+Write the composite dual objective as
+\[
+F(\boldsymbol\eta)=\varphi(\boldsymbol\eta)+\iota_{\mathbb R_+^M}(\boldsymbol\eta).
+\]
+Let $\Lambda^\star=\arg\min_{\boldsymbol\eta\ge\mathbf0}F(\boldsymbol\eta)$ be the set of dual optima. Fix one $\boldsymbol\eta^\star\in\Lambda^\star$ and write
+\[
+R_\star=\|\boldsymbol\eta_0-\boldsymbol\eta^\star\|_2.
+\]
+All norms in this section are Euclidean norms on stacked released-table cell vectors. In a Helmert implementation, the equivalent block Gram inner product represents the same cell-space norm.
+
+\textbf{Lemma C.4a (within-segment comparator estimate).}
+Consider an uninterrupted segment initialized at the feasible proximal point $\boldsymbol\eta_r$, with momentum reset to one. For $j\ge1$ completed updates, define
+\[
+t_1=1,\qquad t_{j+1}=\frac{1+\sqrt{1+4t_j^2}}2,
+\qquad
+\mathbf w_j=t_j\boldsymbol\eta_{r+j}-(t_j-1)\boldsymbol\eta_{r+j-1}.
+\]
+The main text uses zero-based iteration indexing and writes the initial momentum as $t_0=1$. Section~\ref{app:B} indexes the first completed update after a restart by $j=1$, so $t_1=1$ denotes the same reset value.
+
+For every feasible comparator $\mathbf u\ge\mathbf0$,
+\begin{equation}
+2t_j^2\bigl[F(\boldsymbol\eta_{r+j})-F(\mathbf u)\bigr]
++\|\mathbf w_j-\mathbf u\|_2^2
+\le\|\boldsymbol\eta_r-\mathbf u\|_2^2.
+\label{eq:benergy}
+\end{equation}
+Consequently,
+\begin{equation}
+F(\boldsymbol\eta_{r+j})-F(\mathbf u)
+\le\frac{2\|\boldsymbol\eta_r-\mathbf u\|_2^2}{(j+1)^2}.
+\label{eq:bcomparator}
+\end{equation}
+
+\textit{Proof.} The dual gradient is $1$-Lipschitz by the unit-step projector proposition in the main text, and the positive-part update is the proximal step for $\iota_{\mathbb R_+^M}$. For a feasible comparator $\mathbf u\ge\mathbf0$, define the convex-combination point
+\[
+\mathbf u_j=
+\left(1-\frac1{t_j}\right)\boldsymbol\eta_{r+j-1}
++\frac1{t_j}\mathbf u,
+\]
+which remains feasible because the nonnegative orthant is convex. Convexity, the proximal-gradient inequality at the extrapolation point, and the FISTA coefficient identity $t_j^2-t_j=t_{j-1}^2$ give, for $j\ge2$,
+\[
+\begin{aligned}
+&2t_j^2\bigl[F(\boldsymbol\eta_{r+j})-F(\mathbf u)\bigr]
++\|\mathbf w_j-\mathbf u\|_2^2\\
+&\quad\le
+2t_{j-1}^2\bigl[F(\boldsymbol\eta_{r+j-1})-F(\mathbf u)\bigr]
++\|\mathbf w_{j-1}-\mathbf u\|_2^2.
+\end{aligned}
+\]
+For $j=1$, $t_1=1$ and $\mathbf w_1=\boldsymbol\eta_{r+1}$, so the first proximal update gives
+\[
+2\bigl[F(\boldsymbol\eta_{r+1})-F(\mathbf u)\bigr]
++\|\mathbf w_1-\mathbf u\|_2^2
+\le\|\boldsymbol\eta_r-\mathbf u\|_2^2.
+\]
+Iterating the adjacent-energy inequalities from the restart point yields~\eqref{eq:benergy}. The coefficient recurrence also gives $t_j\ge(j+1)/2$. Dropping the nonnegative $\|\mathbf w_j-\mathbf u\|_2^2$ term and substituting this lower bound on $t_j$ gives~\eqref{eq:bcomparator}.
+
+Setting $\mathbf u=\boldsymbol\eta^\star$ in~\eqref{eq:benergy} gives $\|\mathbf w_j-\boldsymbol\eta^\star\|_2\le\|\boldsymbol\eta_r-\boldsymbol\eta^\star\|_2$. Since
+\[
+\boldsymbol\eta_{r+j}
+=\frac{\mathbf w_j+(t_j-1)\boldsymbol\eta_{r+j-1}}{t_j},
+\]
+induction on $j$ gives
+\[
+\|\boldsymbol\eta_{r+j}-\boldsymbol\eta^\star\|_2
+\le\|\boldsymbol\eta_r-\boldsymbol\eta^\star\|_2.
+\]
+A restart does not change the current proximal point, so every segment start is within the same radius $R_\star$ of the fixed comparator $\boldsymbol\eta^\star$. \hfill$\square$
+
+\textbf{Lemma C.4b (potential accumulation across restart segments).}
+After $J\ge1$ proximal updates, let the realized restart partition have $m$ segments of lengths $\ell_i\ge1$, with $\sum_{i=1}^m\ell_i=J$. Let $\Delta_i$ be the dual gap at the end of segment $i$, and set $\Delta_0=F(\boldsymbol\eta_0)-F(\boldsymbol\eta^\star)$. Then
+\begin{equation}
+\Delta_m\le\frac{8R_\star^2}{S_m},
+\qquad
+S_m=\sum_{i=1}^m(\ell_i+1)^2.
+\label{eq:bgap}
+\end{equation}
+
+\textit{Proof.} At the start of segment $i$, choose $\alpha_i\in[0,1]$ and the feasible convex comparator
+\[
+\mathbf u_i=(1-\alpha_i)\boldsymbol\eta_{r_i}
++\alpha_i\boldsymbol\eta^\star.
+\]
+The segment-start distance satisfies
+\[
+\|\boldsymbol\eta_{r_i}-\mathbf u_i\|_2
+=\alpha_i\|\boldsymbol\eta_{r_i}-\boldsymbol\eta^\star\|_2
+\le\alpha_iR_\star.
+\]
+Lemma~C.4a therefore gives
+\[
+F(\boldsymbol\eta_{r_i+\ell_i})-F(\mathbf u_i)
+\le
+\frac{2\alpha_i^2R_\star^2}{(\ell_i+1)^2}.
+\]
+Convexity of $F$ gives
+\[
+F(\mathbf u_i)-F(\boldsymbol\eta^\star)
+\le(1-\alpha_i)\Delta_{i-1},
+\]
+because a restart leaves the segment-start proximal point equal to the preceding segment end. Hence
+\begin{equation}
+\Delta_i
+\le(1-\alpha_i)\Delta_{i-1}
++\frac{2\alpha_i^2R_\star^2}{(\ell_i+1)^2}.
+\label{eq:bseg}
+\end{equation}
+
+Set
+\[
+a_i=(\ell_i+1)^2,\qquad
+S_i=\sum_{h=1}^i a_h,\qquad S_0=0,
+\]
+and choose, after the realized length $\ell_i$ is known,
+\[
+\alpha_i=1-\frac{S_{i-1}^2}{S_i^2}
+=\frac{a_i(2S_i-a_i)}{S_i^2}
+\le\frac{2a_i}{S_i}.
+\]
+This $\alpha_i$ is only a proof comparator and is not an algorithmic restart parameter. It may be selected after the segment ends because the within-segment comparator estimate holds for every feasible $\mathbf u_i$, while the actual restart decision remains online and pathwise. Since $1-\alpha_i=S_{i-1}^2/S_i^2$, multiplying~\eqref{eq:bseg} by $S_i^2$ yields
+\[
+S_i^2\Delta_i
+\le S_{i-1}^2\Delta_{i-1}
++\frac{2S_i^2\alpha_i^2R_\star^2}{a_i}
+\le S_{i-1}^2\Delta_{i-1}+8a_iR_\star^2.
+\]
+Summing from $i=1$ to $m$ gives
+\[
+S_m^2\Delta_m
+\le S_0^2\Delta_0+8R_\star^2\sum_{i=1}^m a_i.
+\]
+The initial term vanishes because $S_0=0$, and $\sum_{i=1}^m a_i=S_m$. Hence
+\[
+S_m^2\Delta_m\le8R_\star^2S_m,
+\]
+which proves~\eqref{eq:bgap}. \hfill$\square$
+
+The lengths $\ell_i$ in Lemma~C.4b may be chosen online. In particular, the adaptive criterion in the main-text restart equation can determine whether the current update ends a segment. The proof is pathwise and uses only that every realized segment has positive integer length, so it requires neither predetermined restart periods nor independence across segments. The final segment may end at the iteration cap or stopping check rather than at a restart. The result is a worst-case guarantee and does not imply that adaptive restart improves the bound relative to an optimized fixed schedule.
+
+The radius can be defined from any fixed optimal multiplier. Because $\Lambda^\star$ is nonempty, closed, and convex and $\boldsymbol\eta_0=\mathbf0$, the minimum-distance multiplier exists and
+\[
+R_{\min}
+=\operatorname{dist}(\boldsymbol\eta_0,\Lambda^\star)
+=\min_{\boldsymbol\eta^\star\in\Lambda^\star}
+\|\boldsymbol\eta^\star\|_2.
+\]
+Thus the same proof can use $R_{\min}$ by selecting a minimum-distance optimum. For $T>0$, the Slater calculation in Section~\ref{app:A1} gives $R_0$ such that $\|\boldsymbol\eta^\star\|_2\le R_0$ for every $\boldsymbol\eta^\star\in\Lambda^\star$. The proof may therefore use a selected $R_\star$, $R_{\min}$, or the a priori radius $R_0$. The $T=0$ case is the separate zero-table branch. A tight-tolerance QP multiplier supplies one admissible reference multiplier, and the numerical $R_0$ audit checks the reported upper bound against that reference norm.
+
+The quadratic dual expansion, complementary slackness, and the projection identity give
+\begin{equation}
+\begin{aligned}
+\mathcal D^\star-\mathcal D(\boldsymbol\eta_J)
+&=(\mathbf z^\star)^\top\boldsymbol\eta_J
++\tfrac12\|\mathbf z_{\boldsymbol\eta_J}-\mathbf z^\star\|_2^2\\
+&\ge\tfrac12\|\mathbf z_{\boldsymbol\eta_J}-\mathbf z^\star\|_2^2.
+\end{aligned}
+\label{eq:bquad}
+\end{equation}
+Here $\mathcal D^\star-\mathcal D(\boldsymbol\eta_J)=F(\boldsymbol\eta_J)-F(\boldsymbol\eta^\star)=\Delta_m$ under the dual sign convention of Section~\ref{app:A}. Hence
+\begin{equation}
+\|\mathbf z_{\boldsymbol\eta_J}-\mathbf z^\star\|_2
+\le\frac{4R_\star}{\sqrt{S_m}}.
+\label{eq:bdist}
+\end{equation}
+Because $(\ell_i+1)^2\ge4\ell_i$ for every $\ell_i\ge1$,
+\[
+S_m\ge4\sum_{i=1}^m\ell_i=4J.
+\]
+The schedule-independent simplification is therefore
+\[
+\mathcal D^\star-\mathcal D(\boldsymbol\eta_J)\le\frac{2R_\star^2}{J},
+\qquad
+\|\mathbf z_{\boldsymbol\eta_J}-\mathbf z^\star\|_2
+\le\frac{2R_\star}{\sqrt J}.
+\]
+These bounds hold for every restart schedule, including the adaptive rule. Without restart, $m=1$ and $S_m=(J+1)^2$. Lemma~C.4a with $\mathbf u=\boldsymbol\eta^\star$ gives the sharper direct segment estimates
+\[
+\mathcal D^\star-\mathcal D(\boldsymbol\eta_J)\le\frac{2R_\star^2}{(J+1)^2},
+\qquad
+\|\mathbf z_{\boldsymbol\eta_J}-\mathbf z^\star\|_2
+\le\frac{2R_\star}{J+1},
+\]
+recovering the standard $O(J^{-2})$ objective rate and $O(J^{-1})$ primal distance rate. Under arbitrary restarts and convexity alone, the established primal rate remains $O(J^{-1/2})$; stronger rates require additional assumptions.
+
+\subsubsection{Primal recovery and the role of the verifier}
+\label{app:B5}
+
+\textbf{Proposition C.5 (primal recovery).} The recovered primal sequence satisfies
+$\|\mathbf z_k-\mathbf z^\star\|_2\to0$ and $f(\mathbf z_k)-\mathcal D(\boldsymbol\eta_k)\to0$.
+
+\textit{Proof.} Equation~\eqref{eq:bquad} bounds half the squared primal distance by the dual gap, and Section~\ref{app:B4} bounds that gap by $2R^2/J$. Strong duality and continuity then make the primal-dual gap converge to zero. $\square$
+
+At a returned iterate, the a posteriori certificate $\mathcal C(\boldsymbol\eta_J)$ and the a priori bound $4R_0/\sqrt{S_m}$ can be combined:
+\begin{equation}
+\label{eq:bmin}
+\|\mathbf z_{\boldsymbol\eta_J}-\mathbf z^\star\|_2
+\le\mathcal B_J
+=\min\left\{\mathcal C(\boldsymbol\eta_J),\ \frac{4R_0}{\sqrt{S_m}}\right\}.
+\end{equation}
+For the returned candidate, add the reconstruction difference:
+\[
+\|\mathbf z-\mathbf z^\star\|_2\le \mathcal B_J+\delta_{\mathrm{rec}}.
+\]
+Here $R_0$ is a published-data upper bound derived in Section~\ref{app:A1}. For $T>0$, it bounds every optimal reduced non-negativity multiplier and hence also $R_\star$ and $R_{\min}$. The $T=0$ case uses the separate zero-table branch. The quantity $S_m$ depends on the realized restart schedule and is accumulated during the run. This is a projection-distance statement, not a privacy-budget or true-count certificate. The movement stopping rule is a practical monitor; acceptance is based on the independent KKT verifier, and iteration-capped runs retain their non-converged status.
+
+\subsubsection{Scope of the statement}
+\label{app:B6}
+
+The convergence claims concern optimization on the fixed feasible set $\mathcal F$. They are the arbitrary-restart global $O(1/J)$ objective and $O(1/\sqrt J)$ primal-distance rates, the combined radius above, the un-restarted $O(1/J^2)$ objective and $O(1/J)$ primal-distance rates, and the segment-local bound of Proposition~C.3 and Lemma~C.4a. The argument uses convexity alone and does not establish the adaptive-restart linear rate available under stronger hypotheses~\cite{r29}. It also does not assert a finite-step exact solution or dual uniqueness. For $T>0$, the a priori bound $R_0$ applies uniformly to all reduced non-negativity multipliers, while a selected $R_\star$ or $R_{\min}$ may also be used. Free equality-multiplier directions associated with redundant constraints lie outside this reduced dual formulation.
+
+\section{Distance bounds, KKT verification, and release gates}
+
+Three outputs are separate. KKT acceptance is the independent six-residual pass decision for a returned solver pair. Distance-bound evaluation reports $\mathcal C$, $\mathcal C_{\mathrm{seg}}$, $\mathcal G_{\mathrm{seg}}$, or related radii and does not assign KKT acceptance. Release-gate acceptance applies only to a serialized vector under the finite-cell, nonnegativity, overlap, and total thresholds in Section~\ref{sec:newds-release}; it does not imply KKT acceptance.
+
+\subsection{Primal-dual gap and the certificate scope}
+\label{app:A}
+
+\subsubsection{Problem, Lagrangian and weak duality}
+\label{app:A1}
+
+The released-table problem is
+\[
+\min_{\mathbf z}\ f(\mathbf z)=\tfrac12\|\mathbf z-\mathbf q\|_2^2
+\quad\text{subject to}\quad E\mathbf z=\mathbf b,\ \mathbf z\ge 0.
+\]
+Write \(\mathcal F=\{\mathbf z:E\mathbf z=\mathbf b,\ \mathbf z\ge0\}\) for the feasible set and \(\mathbf z^\star\) for its unique minimizer. Uniqueness follows from the strong convexity of \(f\), and \(\mathcal F\) is convex and closed. Let \(\boldsymbol\eta\ge 0\) denote the non-negativity multipliers and restrict the inner minimization to the affine set \(\mathcal A=\{\mathbf z:E\mathbf z=\mathbf b\}\). In the convergence and certificate sections, \(\mathcal A\) and \(\mathcal F\) abbreviate \(\mathcal A_T\) and \(\mathcal F_T\). The symbols \(\Pi_{\mathcal A}\) and \(\Pi_{\mathcal F}\) denote Euclidean projections onto the affine set and the full nonnegative feasible set, respectively. Let \(P_0\) denote the orthogonal linear projector onto the free equality space \(\ker E\), equivalently \(A_FH_F^{-1}A_F^\top\) in the Helmert coordinates introduced below; \(P_0\) is not the feasible-set projection. The Lagrangian is
+\[
+L(\mathbf z,\boldsymbol\eta)=f(\mathbf z)-\boldsymbol\eta^\top\mathbf z,
+\]
+and the dual function is
+\[
+\mathcal D(\boldsymbol\eta)=\min_{\mathbf z\in\mathcal A}L(\mathbf z,\boldsymbol\eta)
+=f(\mathbf z_{\boldsymbol\eta})-\boldsymbol\eta^\top\mathbf z_{\boldsymbol\eta},
+\]
+where \(\mathbf z_{\boldsymbol\eta}=\arg\min_{\mathbf z\in\mathcal A}L(\mathbf z,\boldsymbol\eta)\). The stationarity condition of this inner problem is \(P_0(\mathbf z-\mathbf q-\boldsymbol\eta)=0\), which in the Helmert coordinates of Section~\ref{sec:residual} of the main text gives the closed-form block update used by the solver. No optimization loop is needed to evaluate \(\mathbf z_{\boldsymbol\eta}\).
+
+\textbf{Weak duality.} For any \(\mathbf z\in\mathcal F\) and any \(\boldsymbol\eta\ge0\),
+\[
+L(\mathbf z,\boldsymbol\eta)=f(\mathbf z)-\boldsymbol\eta^\top\mathbf z\le f(\mathbf z),
+\]
+because \(\mathbf z\ge0\) and \(\boldsymbol\eta\ge0\). Since \(\mathcal D(\boldsymbol\eta)\) is the minimum of \(L\) over the affine set,
+\[
+\mathcal D(\boldsymbol\eta)\le L(\mathbf z,\boldsymbol\eta)\le f(\mathbf z).
+\]
+Taking the minimum over \(\mathbf z\in\mathcal F\) gives
+\[
+\mathcal D(\boldsymbol\eta)\le f(\mathbf z^\star).
+\]
+For $T>0$, a strictly positive scaled joint distribution supplies a Slater point, so strong duality holds and $f(\mathbf z^\star)=\mathcal D(\boldsymbol\eta^\star)$. The $T=0$ case is the singleton zero-table branch.
+
+\textbf{Uniform bound on the non-negativity multipliers.} Let $\mathbf z^\circ$ be the uniform strictly feasible point, let $\mathbf z_0=P_{\mathcal A}(\mathbf q)$, and fix any $\boldsymbol\eta^\star\in\Lambda^\star$. Strong duality, primal uniqueness, and affine-projection linearity give
+\[
+\mathbf z^\star=\mathbf z_{\boldsymbol\eta^\star},
+\qquad
+\mathbf z^\star-\mathbf z_0=P_0\boldsymbol\eta^\star.
+\]
+Complementary slackness gives $(\boldsymbol\eta^\star)^\top\mathbf z^\star=0$. Because $\mathbf z^\circ-\mathbf z^\star\in\ker E$ and $P_0$ is the orthogonal projector onto $\ker E$,
+\[
+\begin{aligned}
+(\boldsymbol\eta^\star)^\top\mathbf z^\circ
+&=(\boldsymbol\eta^\star)^\top(\mathbf z^\circ-\mathbf z^\star)\\
+&=(P_0\boldsymbol\eta^\star)^\top(\mathbf z^\circ-\mathbf z^\star)\\
+&=\left\langle\mathbf z^\star-\mathbf z_0,
+\mathbf z^\circ-\mathbf z^\star\right\rangle.
+\end{aligned}
+\]
+For $\mathbf a=\mathbf z^\star-\mathbf z_0$ and $\mathbf b=\mathbf z^\circ-\mathbf z^\star$, the polarization identity gives
+\[
+\langle\mathbf a,\mathbf b\rangle
+=\frac14\left(
+\|\mathbf a+\mathbf b\|_2^2-\|\mathbf a-\mathbf b\|_2^2
+\right)
+\le\frac14\|\mathbf z^\circ-\mathbf z_0\|_2^2.
+\]
+For a cell in table $C$, $z^\circ_j=T/N_C\ge T/N_{\max}$. Since $\boldsymbol\eta^\star\ge\mathbf0$,
+\[
+\frac{T}{N_{\max}}\|\boldsymbol\eta^\star\|_2
+\le\frac{T}{N_{\max}}\|\boldsymbol\eta^\star\|_1
+\le(\boldsymbol\eta^\star)^\top\mathbf z^\circ
+\le\frac14\|\mathbf z^\circ-\mathbf z_0\|_2^2.
+\]
+Thus every optimal reduced non-negativity multiplier satisfies
+\[
+\|\boldsymbol\eta^\star\|_2
+\le R_0
+:=\frac{N_{\max}}{4T}\|\mathbf z^\circ-\mathbf z_0\|_2^2.
+\]
+The earlier weak-duality argument gives the valid but looser factor $N_{\max}/(2T)$. The multiplier need not be unique, but its reduced non-negative optimal set is uniformly bounded for $T>0$. Equality multipliers for redundant rows of $E$ may still have free affine directions. Those equality directions are eliminated in the reduced dual variable $\boldsymbol\eta$ and are not covered by this norm.
+
+\textbf{Proposition (non-uniqueness of the optimal multipliers).} Let \(\Lambda^\star\) be the set of optimal non-negativity multipliers and \(\mathcal I^\star=\{i:z^\star_i=0\}\) the active set of the unique primal solution. Fix one \(\boldsymbol\eta^\star\in\Lambda^\star\). Then
+\[
+\Lambda^\star=\left\{\boldsymbol\eta^\star+\boldsymbol\xi:
+A_F^\top\boldsymbol\xi=\mathbf 0,\
+\boldsymbol\xi_{(\mathcal I^\star)^c}=\mathbf 0,\
+\boldsymbol\eta^\star+\boldsymbol\xi\ge\mathbf 0\right\}.
+\]
+When \(\boldsymbol\eta^\star\) is strictly complementary on \(\mathcal I^\star\), the affine hull has dimension
+\[
+\dim\operatorname{aff}(\Lambda^\star)
+=|\mathcal I^\star|-\operatorname{rank}\big(A_F[\mathcal I^\star,:]\big),
+\]
+and the same expression is an upper bound when strict complementarity fails. Here \(A_F[\mathcal I^\star,:]\) denotes the rows of \(A_F\) indexed by the active set.
+
+\textit{Proof.} Suppose \(\boldsymbol\eta'\) is optimal and write \(\boldsymbol\xi=\boldsymbol\eta'-\boldsymbol\eta^\star\). The primal solution is unique, so \(\mathbf z_{\boldsymbol\eta'}=\mathbf z^\star\) and \(P_0(\boldsymbol\eta'-\boldsymbol\eta^\star)=\mathbf 0\), which gives \(A_F^\top\boldsymbol\xi=\mathbf 0\). Complementarity gives \(\eta'_i=\eta^\star_i=0\) wherever \(z^\star_i>0\), so \(\boldsymbol\xi\) vanishes off \(\mathcal I^\star\). Conversely, let \(\boldsymbol\xi\) satisfy the three conditions and set \(\boldsymbol\eta'=\boldsymbol\eta^\star+\boldsymbol\xi\). Then \(\mathbf z_{\boldsymbol\eta'}=\mathbf z^\star\), the multiplier is non-negative, \(A_F^\top(\mathbf z^\star-\mathbf q-\boldsymbol\eta')=\mathbf 0\), and complementarity holds because \(\boldsymbol\xi\) is supported on \(\mathcal I^\star\) while \(\boldsymbol\eta^\star\) vanishes on its complement. The pair \((\mathbf z^\star,\boldsymbol\eta')\) therefore satisfies the KKT conditions, and convexity with strong duality makes \(\boldsymbol\eta'\) optimal. For the dimension, strict complementarity gives \(\eta^\star_i>0\) on \(\mathcal I^\star\), so the inequality constraint is locally inactive there and does not cut the affine hull. Restricting \(\boldsymbol\xi\) to \(\mathcal I^\star\) turns \(A_F^\top\boldsymbol\xi=\mathbf 0\) into \(A_F[\mathcal I^\star,:]^\top\boldsymbol\xi_{\mathcal I^\star}=\mathbf 0\), whose solution space has dimension \(|\mathcal I^\star|-\operatorname{rank}(A_F[\mathcal I^\star,:])\). Without strict complementarity this set contains \(\Lambda^\star\), so the expression is an upper bound. \hfill\(\square\)
+
+Two consequences are used later. The dual optimum is not invariant under translation along the whole of \(\ker(A_F^\top)\), and the multipliers need not be non-unique. On a binary table with \(T=1\) and \(\mathbf q=\mathbf c=(1/2,1/2)\), where \(A_F=2^{-1/2}(1,-1)^\top\), the optimal multiplier is \(\boldsymbol\eta^\star=\mathbf 0\), yet \(\boldsymbol\xi=(1,1)\) satisfies \(A_F^\top\boldsymbol\xi=0\) while \(\boldsymbol\eta^\star+\boldsymbol\xi\) is not optimal, because \(\varphi\) increases by one. Non-uniqueness is confined to the active coordinates, and the feasible-segment certificate of Theorem~\ref{thm:segment} of the main text holds for every dual-feasible point and does not rely on uniqueness.
+
+\subsubsection{The distance bound for an exactly feasible candidate}
+\label{app:A2}
+
+For an exactly feasible candidate $\mathbf z$, 1-strong convexity and the projection optimality condition give $\tfrac12\|\mathbf z-\mathbf z^\star\|_2^2\le f(\mathbf z)-f(\mathbf z^\star)$. Weak duality then yields
+\[
+\boxed{\ \|\mathbf z-\mathbf z^\star\|_2
+\le\sqrt{2\,[f(\mathbf z)-\mathcal D(\boldsymbol\eta)]}\ }
+\]
+for any dual-feasible $\boldsymbol\eta\ge0$. This bound requires $\mathbf z\in\mathcal F$. Sections~\ref{app:A3}--\ref{app:A4} handle affine reconstruction and the denominator-based certificate for a possibly negative point, while Section~\ref{app:A5} extends the present gap bound through an explicit feasible segment repair.
+
+\subsubsection{The approximately feasible candidate: re-projection and non-negativity}
+\label{app:A3}
+
+The numerical output need not satisfy the constraints exactly. Define the residual quantities
+\[
+\mathbf r_E=E\mathbf z-\mathbf b,\qquad
+\mathbf r_n=[-\mathbf z]_+,
+\]
+where \([\,\cdot\,]_+=\max(\,\cdot\,,0)\) is applied element-wise. The dual point remains feasible because every dual update applies a positive-part clip, so \(\boldsymbol\eta\ge0\).
+
+\paragraph{Detailed six-residual KKT verifier.}
+Given the candidate table group $\mathbf z$, non-negativity multipliers $\bm\eta$, original IVW transcript $\mathbf q$, and released total $T$, let $\mathcal J_C=\{J:\varnothing\neq J\subseteq C\}$ be all nonempty attribute subsets enumerated by the verifier and $W_J=\{C\in W:J\in\mathcal J_C\}$. The six unscaled residuals are
+\begin{align}
+r_1&=\max_{C\in W}\left|\mathbf1_{N_C}^{\top}\mathbf z_C-T\right|,\\
+r_2&=
+\max_{\substack{J:\,W_J\neq\varnothing\\ \mathbf j_J}}
+\left[
+\max_{C\in W_J}\bigl(\Pi_{C\to J}\mathbf z_C\bigr)_{\mathbf j_J}
+-
+\min_{C\in W_J}\bigl(\Pi_{C\to J}\mathbf z_C\bigr)_{\mathbf j_J}
+\right],\\
+r_3&=\max_{C\in W}\left\|[-\mathbf z_C]_+\right\|_\infty,\\
+r_4&=\max_{C\in W}\left\|[-\bm\eta_C]_+\right\|_\infty,\\
+r_5&=\max_{C\in W}\left\|\mathbf z_C\odot\bm\eta_C\right\|_\infty,\\
+r_6&=\max_{S\neq\varnothing}
+\left\|\left(A_F^{\top}(\mathbf z-\mathbf q-\bm\eta)\right)_S\right\|_\infty.
+\end{align}
+For each shared marginal, the source-table range equals the largest pairwise $L_\infty$ discrepancy. The last residual uses the raw free-block adjoint coefficient, not an $H_F^{-1/2}$ or $H_F^{-1}$ weighted norm.
+
+Writing the equality constraints as $E\mathbf z=\mathbf b$, KKT stationarity is
+\begin{equation}
+\label{eq:kktstationarity}
+\mathbf z-\mathbf q-E^\top\mathbf a-\bm\eta=\mathbf0
+\end{equation}
+for some equality multiplier $\mathbf a$. Since $\range(A_F)=\ker(E)$, $r_6=0$ implies this condition. The implementation uses scales
+\begin{equation}
+\label{eq:certscale}
+s_T=1+|T|,\qquad
+s_z=1+\max_{C,j}|z_{C,j}|,\qquad
+s_\eta=1+\max_{C,j}|\eta_{C,j}|,
+\end{equation}
+and normalized residuals
+\begin{align}
+\hat r_1&=\frac{r_1}{s_T},&
+\hat r_i&=\frac{r_i}{s_z},\quad i\in\{2,3,6\},\\
+\hat r_4&=\frac{r_4}{s_\eta},&
+\hat r_5&=\frac{r_5}{s_zs_\eta}.
+\end{align}
+The reported statistic is $r_{\mathrm{KKT}}=\max_{1\le i\le6}\hat r_i$, with pass condition $r_{\mathrm{KKT}}\le\tau_{\mathrm{KKT}}$. The released vector $\mathbf q$ enters $r_6$ but is not a separate normalization scale.
+
+\textbf{Lemma (affine Helmert re-projection).} Let \(A_F\) denote the free Helmert operator and let \(\mathbf u\) be the stacked total-reference point, with empty-block coordinate one and every free-block coordinate zero, whose forward image is the per-table uniform collection. They satisfy \(A_F^\top\mathbf u=0\), and \(E(T\mathbf u)=\mathbf b\). The projection of \(\mathbf z\) onto the equality-feasible affine set with the fixed total \(T\) is written in one closed expression,
+\[
+\bar{\mathbf z}=T\mathbf u+A_F(A_F^\top A_F)^{-1}A_F^\top(\mathbf z-T\mathbf u),
+\qquad A_F^\top A_F=\operatorname{diag}_{S\neq\varnothing}(w_S I).
+\]
+The first term fixes the empty block at \(T\) inside the formula, and the second projects only the free-component residual onto \(\range(A_F)=\ker E\), so \(E\bar{\mathbf z}=\mathbf b\) by Proposition B.1 while the empty block stays at \(T\). Every quantity is evaluated through the axis-wise forward and adjoint operators, so no large matrix is formed. Define
+\[
+\delta_1:=\|\mathbf z-\bar{\mathbf z}\|_2.
+\]
+This is a measured quantity, not an analytic constant. The same point is reached by the formal affine-set expression \(\mathbf z-E^\top(EE^\top)^\dagger\mathbf r_E\), where \(\dagger\) denotes the Moore–Penrose pseudoinverse. This representation is formal only and is not used by the implementation: the equality rows are redundant, so \(EE^\top\) need not have full row rank. The two agree to floating-point precision on the small workload.
+
+\textbf{Step 2, non-negativity feasibility.} Projecting the equality-feasible point onto the full feasible set, $\tilde{\mathbf z}=\Pi_{\mathcal F}(\bar{\mathbf z})$, removes the remaining negative coordinates. The distance of this projection is governed by the polyhedral error bound, which we state next without assigning a numerical value to its constant.
+
+\textbf{Lemma (polyhedral error bound).} For the polyhedron $\mathcal F=\{\mathbf x:E\mathbf x=\mathbf b,\ \mathbf x\ge0\}$, there exists a finite constant $c_{\mathcal F}$, depending only on the fixed polyhedron $\mathcal F$, such that every equality-feasible point $\mathbf x$ satisfies
+\[
+\|\Pi_{\mathcal F}(\mathbf x)-\mathbf x\|_2=\operatorname{dist}(\mathbf x,\mathcal F)
+\le c_{\mathcal F}\,\|[-\mathbf x]_+\|_2.
+\]
+
+\textit{Proof.} Hoffman's polyhedral error bound~\cite{r28} gives a finite constant depending on the fixed constraint directions such that distance to the polyhedron is bounded by constraint violation. For an equality-feasible point, the only violation is $[-\mathbf x]_+$, yielding the stated inequality. The constant is not computed or estimated by a finite simulation ratio. $\square$
+
+The negative part of the re-projected point,
+\[
+\mathbf v:=[-\bar{\mathbf z}]_+,
+\]
+is a directly computable feasibility diagnostic, and the non-negativity residual of the actual output is reported among the six checks in Section~\ref{sec:release_verify} of the main text. Together with $\delta_1$, it diagnoses how far the output sits from the equality-feasible and non-negative conditions, without claiming a certified distance to the exact projection (see Section~\ref{app:A4}).
+
+\subsubsection{Computable distance certificate: proof}
+\label{app:A4}
+
+Recall $\mathcal A=\{\mathbf z:E\mathbf z=\mathbf b\}$, $\mathcal F=\mathcal A\cap\mathbb R_+^M$, $\mathbf z^\star=\Pi_{\mathcal F}(\mathbf q)$, and the uniform strictly feasible point $\mathbf z^\circ=T\mathbf u$. For $\boldsymbol\eta\ge\mathbf 0$, the reconstructed point is $\mathbf z_{\boldsymbol\eta}=\Pi_{\mathcal A}(\mathbf q+\boldsymbol\eta)=\mathbf z^\circ+P_0(\mathbf q+\boldsymbol\eta-\mathbf z^\circ)$, where $P_0=A_FH_F^{-1}A_F^\top$ and $H_F=A_F^\top A_F$. We prove the denominator comparison radius used in the main-text comparison proposition.
+
+\textbf{Step 1.} Strong duality gives $\mathbf z^\star=\mathbf z_{\boldsymbol\eta^\star}$, and the projection structure gives
+\[
+\mathbf z_{\boldsymbol\eta}-\mathbf z^\star=P_0(\boldsymbol\eta-\boldsymbol\eta^\star).
+\]
+Using $P_0^\top P_0=P_0$,
+\[
+\begin{aligned}
+\|\mathbf z_{\boldsymbol\eta}-\mathbf z^\star\|_2^2
+&=(\boldsymbol\eta-\boldsymbol\eta^\star)^\top
+(\mathbf z_{\boldsymbol\eta}-\mathbf z^\star)\\
+&=\boldsymbol\eta^\top\mathbf z_{\boldsymbol\eta}
+-\boldsymbol\eta^\top\mathbf z^\star
+-(\boldsymbol\eta^\star)^\top\mathbf z_{\boldsymbol\eta}
++(\boldsymbol\eta^\star)^\top\mathbf z^\star.
+\end{aligned}
+\]
+
+\textbf{Step 2.} Since $\boldsymbol\eta\ge\mathbf 0$ and $\mathbf z^\star\ge\mathbf 0$, we have $\boldsymbol\eta^\top\mathbf z^\star\ge0$, and complementary slackness gives $(\boldsymbol\eta^\star)^\top\mathbf z^\star=0$. Hence
+\[
+\|\mathbf z_{\boldsymbol\eta}-\mathbf z^\star\|_2^2
+\le\boldsymbol\eta^\top\mathbf z_{\boldsymbol\eta}
++(\boldsymbol\eta^\star)^\top[\mathbf z_{\boldsymbol\eta}]_-.
+\]
+
+\textbf{Step 3.} By the definition of $\rho_{\boldsymbol\eta}$, the negative part satisfies $[\mathbf z_{\boldsymbol\eta}]_-\le\rho_{\boldsymbol\eta}\mathbf z^\circ$, so
+\[
+\|\mathbf z_{\boldsymbol\eta}-\mathbf z^\star\|_2^2
+\le\boldsymbol\eta^\top\mathbf z_{\boldsymbol\eta}
++\rho_{\boldsymbol\eta}(\boldsymbol\eta^\star)^\top\mathbf z^\circ.
+\]
+
+\textbf{Step 4.} Write $g_{\boldsymbol\eta}=\boldsymbol\eta^\top\mathbf z_{\boldsymbol\eta}$ and $D_{\boldsymbol\eta}=f(\mathbf z^\circ)-\mathcal D(\boldsymbol\eta)$. Weak duality gives $(\boldsymbol\eta^\star)^\top\mathbf z^\circ\le f(\mathbf z^\circ)-\mathcal D(\boldsymbol\eta^\star)$. Keeping the difference between the current and optimal dual values,
+\[
+(\boldsymbol\eta^\star)^\top\mathbf z^\circ
+\le D_{\boldsymbol\eta}-[\mathcal D^\star-\mathcal D(\boldsymbol\eta)].
+\]
+
+\textbf{Step 5.} We use an exact identity for this dual gap. The reconstructed point is the minimizer of $L(\cdot,\boldsymbol\eta)$ on $\mathcal A$, so $\nabla \mathcal D(\boldsymbol\eta)=-\mathbf z_{\boldsymbol\eta}$. The map $\boldsymbol\eta\mapsto\mathbf z_{\boldsymbol\eta}$ has derivative $P_0$, hence $\nabla^2 \mathcal D(\boldsymbol\eta)=-P_0$. The quadratic expansion of $\mathcal D$ at $\boldsymbol\eta$ in the direction $\boldsymbol\eta^\star-\boldsymbol\eta$ gives
+\[
+\mathcal D^\star-\mathcal D(\boldsymbol\eta)
+=-\mathbf z_{\boldsymbol\eta}^\top(\boldsymbol\eta^\star-\boldsymbol\eta)
+-\tfrac12(\boldsymbol\eta^\star-\boldsymbol\eta)^\top
+P_0(\boldsymbol\eta^\star-\boldsymbol\eta).
+\]
+From Step 1, $P_0(\boldsymbol\eta-\boldsymbol\eta^\star)=\mathbf z_{\boldsymbol\eta}-\mathbf z^\star$, so $P_0(\boldsymbol\eta^\star-\boldsymbol\eta)=\mathbf z^\star-\mathbf z_{\boldsymbol\eta}$ and the second term equals $-\tfrac12\|\mathbf z_{\boldsymbol\eta}-\mathbf z^\star\|_2^2$. For the first term, substitute $\mathbf z_{\boldsymbol\eta}=\mathbf z^\star+P_0(\boldsymbol\eta-\boldsymbol\eta^\star)$:
+\[
+\mathbf z_{\boldsymbol\eta}^\top(\boldsymbol\eta-\boldsymbol\eta^\star)
+=\mathbf z^\star{}^\top(\boldsymbol\eta-\boldsymbol\eta^\star)
++\|\mathbf z_{\boldsymbol\eta}-\mathbf z^\star\|_2^2.
+\]
+Combining these and using complementary slackness $(\mathbf z^\star)^\top\boldsymbol\eta^\star=0$,
+\[
+\mathcal D^\star-\mathcal D(\boldsymbol\eta)
+=(\mathbf z^\star)^\top\boldsymbol\eta
++\tfrac12\|\mathbf z_{\boldsymbol\eta}-\mathbf z^\star\|_2^2.
+\]
+Since $\boldsymbol\eta\ge\mathbf 0$ and $\mathbf z^\star\ge\mathbf 0$, the first term is non-negative, hence
+\[
+\mathcal D^\star-\mathcal D(\boldsymbol\eta)\ge
+\tfrac12\|\mathbf z_{\boldsymbol\eta}-\mathbf z^\star\|_2^2,
+\qquad
+(\boldsymbol\eta^\star)^\top\mathbf z^\circ
+\le D_{\boldsymbol\eta}
+-\tfrac12\|\mathbf z_{\boldsymbol\eta}-\mathbf z^\star\|_2^2.
+\]
+
+\textbf{Step 6.} Substituting the second inequality of Step 5 into Step 3,
+\[
+\|\mathbf z_{\boldsymbol\eta}-\mathbf z^\star\|_2^2
+\le g_{\boldsymbol\eta}+\rho_{\boldsymbol\eta}D_{\boldsymbol\eta}
+-\frac{\rho_{\boldsymbol\eta}}2
+\|\mathbf z_{\boldsymbol\eta}-\mathbf z^\star\|_2^2.
+\]
+Collecting the distance term,
+\[
+\left(1+\frac{\rho_{\boldsymbol\eta}}2\right)
+\|\mathbf z_{\boldsymbol\eta}-\mathbf z^\star\|_2^2
+\le g_{\boldsymbol\eta}+\rho_{\boldsymbol\eta}D_{\boldsymbol\eta}.
+\]
+
+\textbf{Step 7.} The point $\mathbf z_{\boldsymbol\eta}$ minimizes $L(\cdot,\boldsymbol\eta)$ over $\mathcal A$, and $\mathbf z^\circ\in\mathcal A$, so the first-order condition gives
+\[
+(\mathbf z_{\boldsymbol\eta}-\mathbf q-\boldsymbol\eta)^\top
+(\mathbf z^\circ-\mathbf z_{\boldsymbol\eta})=0.
+\]
+Expanding the quadratic gives the computable identity
+\[
+D_{\boldsymbol\eta}=f(\mathbf z^\circ)-\mathcal D(\boldsymbol\eta)
+=\boldsymbol\eta^\top\mathbf z^\circ
++\tfrac12\|\mathbf z^\circ-\mathbf z_{\boldsymbol\eta}\|_2^2.
+\]
+Substituting this into Step 6,
+\[
+\|\mathbf z_{\boldsymbol\eta}-\mathbf z^\star\|_2^2
+\le\frac{
+\boldsymbol\eta^\top(\mathbf z_{\boldsymbol\eta}
++\rho_{\boldsymbol\eta}\mathbf z^\circ)
++\frac{\rho_{\boldsymbol\eta}}2
+\|\mathbf z^\circ-\mathbf z_{\boldsymbol\eta}\|_2^2
+}{1+\rho_{\boldsymbol\eta}/2}.
+\]
+Taking the square root gives $\|\mathbf z_{\boldsymbol\eta}-\mathbf z^\star\|_2\le\mathcal C(\boldsymbol\eta)$ in exact arithmetic. The argument uses no overlap-free, strict-complementarity, dual-uniqueness, or known-active-set condition, and it holds when $\mathbf z_{\boldsymbol\eta}$ has negative entries. Dropping the denominator gives the weaker certificate $\mathcal C_{\mathrm{old}}$, with $\mathcal C/\mathcal C_{\mathrm{old}}=1/\sqrt{1+\rho_{\boldsymbol\eta}/2}$.
+
+The finite-precision implementation forms the numerator from rounded inner products and applies the square root to $\max(0,u_\eta)$. This unconditional sign clip guards against cancellation. It is not a directed-rounding, interval-arithmetic, or machine-certified error bound. If the computed numerator is negative, clipping it to zero hides the sign inconsistency, and the reported zero value cannot establish $\|\mathbf z_{\boldsymbol\eta}-\mathbf z^\star\|_2=0$. Such an event should be reported as a clipped numerical diagnostic rather than as a strict certificate.
+
+A diagnostic rerun on the six small scenarios and their controlled perturbed variants recorded 12 checkpoints for each of 12 trajectories, for 144 evaluations. The raw numerator before clipping was nonnegative at every checkpoint. Its minimum was $0$. The largest observed values were $\rho_\eta=0.4866$, $\|\eta\|_2=47.45$, and $\|\eta\|_\infty=47.30$. The component $\eta^\top z_\eta$ ranged from $-315.0$ to $9.822$, while the two nonnegative correction terms reached $315.0$ and $1.064\times10^3$, illustrating the cancellation represented by the numerator. No negative raw numerator or clip event occurred in this rerun. This frequency is limited to the diagnostic suite. The archived production JSON files stored only the clipped $\mathcal C$, not the raw numerator, so they cannot establish a clip frequency for the Loans runs. All seven archived final Loans certificates had positive reported numerators and $\delta_{\rm rec}=0$.
+
+For Table~\ref{tab:cert_trajectory}, the ratio columns use iteration $1$ and the last checkpoint with $\rho_{\boldsymbol\eta}>10^{-12}$. The latter is iteration $20$ for every row except the infeasible S4 variant, where it is iteration $50$. On the four canonical feasible inputs, $\rho_{\boldsymbol\eta}=0$ at every checkpoint, so the second ratio is n/a. A ratio is also n/a when the reference distance is at or below $10^{-12}$. On the disconnected perturbed scenario, the late computed numerator is zero while the candidate differs from the Clarabel reference by $6.7\times10^{-13}$; the Clarabel--SCS spread is $7.6\times10^{-13}$. This is numerical-floor behavior and is not a certified zero floating-point distance.
+
+The returned-candidate corollary uses the same affine reconstruction operator $\Pi_{\mathcal A}$ as the solver. For a returned pair $(\mathbf z,\boldsymbol\eta)$, set $\widehat{\boldsymbol\eta}=[\boldsymbol\eta]_+$, $\widehat{\mathbf z}=\Pi_{\mathcal A}(\mathbf q+\widehat{\boldsymbol\eta})$, and $\delta_{\mathrm{rec}}=\|\mathbf z-\widehat{\mathbf z}\|_2$. The triangle inequality gives
+\[
+\|\mathbf z-\mathbf z^\star\|_2\le\delta_{\mathrm{rec}}
++\mathcal C(\widehat{\boldsymbol\eta})
+\]
+in exact arithmetic. The identity $\delta_{\mathrm{rec}}^2=\delta_1^2+\sum_{S\neq\varnothing}\|(A_F^\top(\mathbf z-\mathbf q-\widehat{\boldsymbol\eta}))_S\|_2^2/w_S$ follows from the orthogonality of the affine re-projection residual and the block-diagonal Gram identity. The stationarity vector entering this decomposition is evaluated at $\widehat{\boldsymbol\eta}$. The production solver clips every dual update and reconstructs its returned $\mathbf z$ from the same final multiplier, so $\widehat{\boldsymbol\eta}=\boldsymbol\eta$, $\widehat{\mathbf z}=\mathbf z$, and $\delta_{\mathrm{rec}}=0$ on that path. This zero residual is recorded in all seven archived Loans certificate outputs. The general formula remains relevant for an externally supplied multiplier, a checkpoint reconstructed through a different path, or a separately repaired candidate. It can be reused directly from Check 6 only when the returned multipliers are already nonnegative.
+
+\subsubsection{Feasible-segment repair and distance proof}
+\label{app:A5}
+
+Assume $T>0$ and $W\neq\varnothing$. For an affine-feasible candidate $\mathbf z\in\mathcal A$, define
+\[
+\rho(\mathbf z)=\max_{C\in W}\frac{N_C}{T}\|[\mathbf z_C]_-\|_\infty.
+\]
+For $\lambda\in[0,1]$, parameterize the segment from $\mathbf z$ to $\mathbf z^\circ$ by
+\[
+\mathbf z(\lambda)=(1-\lambda)\mathbf z+\lambda\mathbf z^\circ.
+\]
+For a negative coordinate $j$ belonging to table $C$, let $c_j=z_j^\circ=T/N_C$ and $r_j=-z_j/c_j$. Its nonnegativity condition is
+\[
+(1-\lambda)z_j+\lambda c_j\ge0
+\quad\Longleftrightarrow\quad
+\lambda\ge\frac{r_j}{1+r_j}.
+\]
+The normalization of $\rho$ gives $\rho(\mathbf z)=\max_j r_j$. Since $r/(1+r)$ is increasing for $r\ge0$, all coordinates are nonnegative exactly when
+\[
+\lambda\ge\lambda_{\min}
+:=\frac{\rho(\mathbf z)}{1+\rho(\mathbf z)}.
+\]
+If $\mathbf z\ge0$, then $\rho(\mathbf z)=0$ and $\lambda_{\min}=0$. The threshold point is
+\[
+\widetilde{\mathbf z}
+=\mathbf z(\lambda_{\min})
+=\frac{\mathbf z+\rho(\mathbf z)\mathbf z^\circ}{1+\rho(\mathbf z)}.
+\]
+
+\textbf{Claim.} $\widetilde{\mathbf z}\in\mathcal F$, and the repair cost is
+\[
+\|\widetilde{\mathbf z}-\mathbf z\|_2
+=\frac{\rho(\mathbf z)}{1+\rho(\mathbf z)}
+\|\mathbf z-\mathbf z^\circ\|_2.
+\]
+
+\textit{Proof.} The coordinate argument above gives $\widetilde{\mathbf z}\ge\mathbf0$. Since $E\mathbf z=E\mathbf z^\circ=\mathbf b$,
+\[
+E\widetilde{\mathbf z}=\frac{\mathbf b+\rho(\mathbf z)\mathbf b}{1+\rho(\mathbf z)}
+=\mathbf b.
+\]
+Hence $\widetilde{\mathbf z}\in\mathcal F$, and the distance formula follows directly from the segment parameterization. $\square$
+
+Thus $\lambda_{\min}$ is the smallest feasible mixing fraction along the fixed segment. Moreover,
+\[
+\|\mathbf z(\lambda)-\mathbf z\|_2
+=\lambda\|\mathbf z^\circ-\mathbf z\|_2
+\]
+is nondecreasing for $\lambda\ge0$, so $\widetilde{\mathbf z}$ is the closest feasible point on this segment. It is not necessarily the Euclidean projection onto the full feasible set $\mathcal F$, and prior affine re-projection is required when equality feasibility fails.
+
+Two output roles are kept separate. The solver-analysis output is the reconstructed pair $(\mathbf z_{\boldsymbol\eta},\boldsymbol\eta)$, and it is the object used for KKT residuals, duality gaps, distance certificates, iterations, and timing. For a release-ready output, first use $\widehat{\boldsymbol\eta}=[\boldsymbol\eta]_+$ and $\mathbf z_A=P_{\mathcal A}(\mathbf q+\widehat{\boldsymbol\eta})$, then apply the mixture to $\mathbf z_A$. On the production path, $\widehat{\boldsymbol\eta}=\boldsymbol\eta$, $\mathbf z_A=\mathbf z_{\boldsymbol\eta}$, and $\delta_{\mathrm{rec}}=0$. The mixed release point is feasible in exact arithmetic, but mixing changes complementarity and does not make it a KKT point or the full-set Euclidean projection.
+
+When $\boldsymbol\eta=\mathbf 0$, $\mathbf z_{\boldsymbol\eta}=\mathbf z_0=P_{\mathcal A}(\mathbf q)$, and the mixture is exactly the consistency-preserving radial repair used as the one-shot baseline in Section~\ref{sec:radial-repair}. For $\boldsymbol\eta\ne\mathbf 0$, the same construction supplies both a feasible certificate candidate and the defined release post-processing path. Its measured release impact is reported in Section~\ref{sec:s10}.
+
+\textbf{Segment quadratic bound.} This derivation proves the joint endpoint form of Theorem~\ref{thm:segment} of the main text. The same mixture yields a computable distance bound without requiring the current affine point to be nonnegative. For a returned candidate, clipping the multiplier and adding the reconstruction or saved-release residual gives Corollary~\ref{cor:returned}. Write
+\[
+\mathbf x=\mathbf z_{\boldsymbol\eta},\qquad
+\mathbf y=\frac{\mathbf x+\rho_{\boldsymbol\eta}\mathbf z^\circ}
+{1+\rho_{\boldsymbol\eta}},\qquad
+\mathbf e_x=\mathbf x-\mathbf z^\star,\qquad
+\mathbf e_y=\mathbf y-\mathbf z^\star,
+\]
+and define
+\[
+a_{\boldsymbol\eta}=\|\mathbf x-\mathbf y\|_2
+=\frac{\rho_{\boldsymbol\eta}}{1+\rho_{\boldsymbol\eta}}
+\|\mathbf x-\mathbf z^\circ\|_2,
+\qquad
+b_{\boldsymbol\eta}=\boldsymbol\eta^\top\mathbf y
+=\frac{\boldsymbol\eta^\top(
+\mathbf x+\rho_{\boldsymbol\eta}\mathbf z^\circ)}
+{1+\rho_{\boldsymbol\eta}}.
+\]
+Because $\mathbf y\in\mathcal F$ and $\mathbf z^\star$ is the projection of $\mathbf q$ onto $\mathcal F$, the projection variational inequality gives
+\[
+\langle\mathbf z^\star-\mathbf q,\mathbf y-\mathbf z^\star\rangle\ge0.
+\]
+Because $\mathbf x=\Pi_{\mathcal A}(\mathbf q+\boldsymbol\eta)$ and both $\mathbf y$ and $\mathbf z^\star$ lie in $\mathcal A$, affine projection stationarity applied in the direction $\mathbf y-\mathbf z^\star$ gives
+\[
+\langle\mathbf x-\mathbf q-\boldsymbol\eta,
+\mathbf y-\mathbf z^\star\rangle=0.
+\]
+Combining the two displays,
+\[
+\langle\mathbf x-\mathbf z^\star,\mathbf y-\mathbf z^\star\rangle
+\le
+\langle\boldsymbol\eta,\mathbf y-\mathbf z^\star\rangle
+\le \boldsymbol\eta^\top\mathbf y=b_{\boldsymbol\eta},
+\]
+where the last inequality uses $\boldsymbol\eta\ge0$ and $\mathbf z^\star\ge0$. Since $\mathbf e_x-\mathbf e_y=\mathbf x-\mathbf y$ and $\|\mathbf x-\mathbf y\|_2=a_{\boldsymbol\eta}$, Cauchy--Schwarz gives
+\[
+\langle\mathbf e_x,\mathbf e_y\rangle
+\ge \|\mathbf e_x\|_2^2-a_{\boldsymbol\eta}\|\mathbf e_x\|_2
+\]
+and, symmetrically,
+\[
+\langle\mathbf e_x,\mathbf e_y\rangle
+\ge \|\mathbf e_y\|_2^2-a_{\boldsymbol\eta}\|\mathbf e_y\|_2.
+\]
+Combining these lower bounds with the upper bound $b_{\boldsymbol\eta}$ yields
+\[
+t^2-a_{\boldsymbol\eta}t\le b_{\boldsymbol\eta}
+\]
+for both $t=\|\mathbf e_x\|_2$ and $t=\|\mathbf e_y\|_2$. The common nonnegative root is
+\[
+\max\left\{
+\|\mathbf z_{\boldsymbol\eta}-\mathbf z^\star\|_2,
+\|\mathbf y_{\boldsymbol\eta}-\mathbf z^\star\|_2
+\right\}
+\le \mathcal C_{\mathrm{seg}}(\boldsymbol\eta)
+=
+\frac{a_{\boldsymbol\eta}
++\sqrt{a_{\boldsymbol\eta}^2+4b_{\boldsymbol\eta}}}{2}.
+\]
+
+For a clipped multiplier $\widehat{\boldsymbol\eta}$, let $\widehat{\mathbf z}$ and $\widehat{\mathbf y}$ be its affine reconstruction and feasible segment point. A returned solver vector $\mathbf z$ with reconstruction deviation $\delta_{\mathrm{rec}}$ satisfies the first corollary inequality. If a saved release vector $\mathbf z_{\mathrm{post}}$ differs from the exact segment point by
+\[
+\delta_{\mathrm{post}}
+=\|\mathbf z_{\mathrm{post}}-\widehat{\mathbf y}\|_2,
+\]
+the triangle inequality gives
+\[
+\|\mathbf z_{\mathrm{post}}-\mathbf z^\star\|_2
+\le \delta_{\mathrm{post}}
++\mathcal C_{\mathrm{seg}}(\widehat{\boldsymbol\eta}).
+\]
+The exact segment serialization has $\delta_{\mathrm{post}}=0$ in exact arithmetic. Additional floating-point cleanup, table-total restoration, or overlap reprojection contributes to a measured $\delta_{\mathrm{post}}$ only when the final saved array and the corresponding exact segment reference are compared. The archived solver-to-release displacement is instead the distance from the solver candidate to the mixed release point and is not this residual. The archived audits do not report a separately measured post-cleanup $\delta_{\mathrm{post}}$, so the saved-vector inequality is a conditional extension rather than a strict numerical certification of the serialized outputs.
+
+\textbf{Feasible-gap identity and ordering.} At the affine minimizer $\mathbf x=\mathbf z_{\boldsymbol\eta}$, Lagrangian stationarity gives $f(\mathbf x)-\mathcal D(\boldsymbol\eta)=\boldsymbol\eta^\top\mathbf x$. Since $\mathbf y-\mathbf x$ lies in the affine equality direction,
+\[
+f(\mathbf y)-f(\mathbf x)
+=\boldsymbol\eta^\top(\mathbf y-\mathbf x)+\frac12\|\mathbf y-\mathbf x\|_2^2.
+\]
+Therefore
+\[
+f(\mathbf y)-\mathcal D(\boldsymbol\eta)
+=b_{\boldsymbol\eta}+\frac12a_{\boldsymbol\eta}^2,
+\]
+and the feasible-gap extension is
+\[
+\mathcal G_{\mathrm{seg}}(\boldsymbol\eta)
+=a_{\boldsymbol\eta}+\sqrt{a_{\boldsymbol\eta}^2+2b_{\boldsymbol\eta}}.
+\]
+The square-root term is the direct feasible-gap radius at the $y_{\boldsymbol\eta}$ endpoint. The additional $a_{\boldsymbol\eta}$ in $\mathcal G_{\mathrm{seg}}$ is the triangle extension to the $x_{\boldsymbol\eta}$ endpoint.
+For $b_{\boldsymbol\eta}\ge0$,
+\[
+\sqrt{a_{\boldsymbol\eta}^2+4b_{\boldsymbol\eta}}
+\le a_{\boldsymbol\eta}+2\sqrt{b_{\boldsymbol\eta}},
+\]
+so $\mathcal C_{\mathrm{seg}}\le a_{\boldsymbol\eta}+\sqrt{b_{\boldsymbol\eta}}\le\mathcal G_{\mathrm{seg}}$.
+
+The denominator certificate in Section~\ref{app:A4} can be written as
+\[
+(2+\rho_{\boldsymbol\eta})\mathcal C(\boldsymbol\eta)^2
+=2(1+\rho_{\boldsymbol\eta})b_{\boldsymbol\eta}
++\rho_{\boldsymbol\eta}h_{\boldsymbol\eta}^2,
+\qquad
+h_{\boldsymbol\eta}=\|\mathbf z_{\boldsymbol\eta}-\mathbf z^\circ\|_2.
+\]
+Using $a_{\boldsymbol\eta}=\rho_{\boldsymbol\eta}h_{\boldsymbol\eta}/(1+\rho_{\boldsymbol\eta})$ and $\mathcal C_{\mathrm{seg}}^2-a_{\boldsymbol\eta}\mathcal C_{\mathrm{seg}}=b_{\boldsymbol\eta}$, direct subtraction gives
+\[
+\mathcal C(\boldsymbol\eta)^2-\mathcal C_{\mathrm{seg}}(\boldsymbol\eta)^2
+=
+\frac{\rho_{\boldsymbol\eta}}{2+\rho_{\boldsymbol\eta}}
+\bigl(\mathcal C_{\mathrm{seg}}(\boldsymbol\eta)-h_{\boldsymbol\eta}\bigr)^2
+\ge0.
+\]
+Thus, in exact arithmetic with $\boldsymbol\eta\ge0$ and a nonnegative feasible mixture,
+\[
+\mathcal C_{\mathrm{seg}}\le\min\{\mathcal C,\mathcal G_{\mathrm{seg}}\}.
+\]
+Consequently, in exact arithmetic the pointwise minimum of the three expressions is $\mathcal C_{\mathrm{seg}}$. The implementation retains $\mathcal C$, $\mathcal C_{\mathrm{seg}}$, $\mathcal G_{\mathrm{seg}}$, and their minimum as numerical cross-check fields, but the minimum is not a finite-precision safeguard. Cancellation can underestimate a raw inner product or numerator, and taking a minimum would retain that underestimate. The audit drivers therefore retain raw $b_{\boldsymbol\eta}$, raw denominator numerators, clip magnitudes, and ordering warnings. The segment radius remains the primary endpoint and saved-release diagnostic. For a returned candidate with reconstruction deviation $\delta_{\mathrm{rec}}$, adding the same $\delta_{\mathrm{rec}}$ to all three radii preserves the exact-arithmetic ordering. When $\rho_{\boldsymbol\eta}=0$, $a_{\boldsymbol\eta}=0$, $b_{\boldsymbol\eta}=\boldsymbol\eta^\top\mathbf x$, and
+\[
+\mathcal C_{\mathrm{seg}}(\boldsymbol\eta)
+=\mathcal C(\boldsymbol\eta)
+=\sqrt{b_{\boldsymbol\eta}},
+\qquad
+\mathcal G_{\mathrm{seg}}(\boldsymbol\eta)
+=\sqrt{2b_{\boldsymbol\eta}}.
+\]
+Thus $\mathcal C_{\mathrm{seg}}$ and $\mathcal C$ coincide at $\rho_{\boldsymbol\eta}=0$, while $\mathcal G_{\mathrm{seg}}$ is larger when $b_{\boldsymbol\eta}>0$.
+
+\paragraph{Near-feasibility sharpness.}
+The equality at $\rho_{\boldsymbol\eta}=0$ does not imply relative convergence along a sequence with $\rho_{\boldsymbol\eta}>0$. Consider one two-cell table with total $T>0$, released affine vector
+\[
+\mathbf q=(-\delta,T+\delta),\qquad \delta>0,
+\]
+and multiplier $\boldsymbol\eta=0$. The total constraint is already satisfied, so $\mathbf z_{\boldsymbol\eta}=\mathbf q$. For $\mathbf z^\circ=(T/2,T/2)$,
+\[
+\rho_{\boldsymbol\eta}=\frac{2\delta}{T},
+\qquad
+h_{\boldsymbol\eta}=\frac{T+2\delta}{\sqrt2},
+\qquad
+\mathbf y_{\boldsymbol\eta}=(0,T).
+\]
+Because $\boldsymbol\eta=0$, $b_{\boldsymbol\eta}=0$. The segment displacement and positive quadratic root are
+\[
+a_{\boldsymbol\eta}=\mathcal C_{\mathrm{seg}}=\sqrt2\,\delta.
+\]
+The denominator radius is
+\[
+\mathcal C
+=(T+2\delta)\sqrt{\frac{\delta}{2(T+\delta)}}.
+\]
+Consequently,
+\[
+\frac{\mathcal C_{\mathrm{seg}}}{\mathcal C}
+=
+\frac{\sqrt{\rho_{\boldsymbol\eta}(2+\rho_{\boldsymbol\eta})}}
+{1+\rho_{\boldsymbol\eta}}
+\sim\sqrt{2\rho_{\boldsymbol\eta}}
+\longrightarrow0
+\]
+as $\delta\to0^+$. Both absolute radii tend to zero, but their ratio does not tend to one. The nonnegative simplex projection is $(0,T)$, at distance $\sqrt2\,\delta$, so the segment radius is exact in this example. At $\delta=0$ the candidate is exactly feasible and both radii are zero. For a general nonzero multiplier, $\rho_{\boldsymbol\eta}=0$ still gives the common $\mathcal C_{\mathrm{seg}}$-$\mathcal C$ formula $\sqrt{\boldsymbol\eta^\top\mathbf z_{\boldsymbol\eta}}$, but this value need not be zero without complementarity.
+
+\textbf{Numerical comparison.} Table~\ref{tab:segment_cert} reports the first checkpoint of the six controlled infeasible trajectories and the two canonical trajectories with initial negative cells. The complete deterministic rerun contains 12 trajectories and 144 checkpoints. Every current, segment, feasible-gap, and combined bound exceeded the Clarabel reference distance within the Clarabel--SCS spread and an additional $10^{-9}$ tolerance. On the 16 checkpoints with $\rho_{\boldsymbol\eta}\ge10^{-3}$, the median of $\mathcal C_{\mathrm{seg}}/\mathcal C$ was $0.564$ and the range was $0.303$--$0.757$. The stable identity $b+a^2/2$ was used for the feasible gap. Direct subtraction of $f(\mathbf y)$ and the dual objective differed from this identity by at most $1.25\times10^{-12}$ and produced negative roundoff values as low as $-2.27\times10^{-13}$; these values were clipped only in the diagnostic path. No computed $\mathcal G_{\mathrm{seg}}$ was below $\mathcal C_{\mathrm{seg}}$ beyond floating-point tolerance. These checks use approximate QP references and are not directed-rounding certificates.
+
+For the Loans reruns, the denominator square is decomposed into
+\[
+\frac{2(1+\rho_\eta)b_\eta}{2+\rho_\eta}
+\quad\text{and}\quad
+\frac{\rho_\eta h_\eta^2}{2+\rho_\eta}.
+\]
+At $K=64$, the second term accounts for $99.5\%$ of $\mathcal C^2$ even though $\rho_\eta=5.54\times10^{-8}$, and $\mathcal C_{\mathrm{seg}}/\mathcal C=0.070$. The full decomposition is generated by \path{audit/segment_near_feasibility.py} and archived as \path{audit/results/t3plus_segment_20261220/segment_near_feasibility_decomposition.csv}. The joint endpoint and saved-residual inequalities are checked by \path{audit/test_segment_joint_release_bound.py} on 5,000 random fixed-total simplex instances and the deterministic two-cell example.
+
+\subsubsection{Scope of the certificate}
+\label{app:A6}
+
+In exact arithmetic, the certificate bounds distance to the fixed-total projection for any dual-feasible point and extends to the returned candidate through $\delta_{\mathrm{rec}}$. In the implementation, the reported quantity is a double-precision diagnostic. The KKT checker evaluates approximate residuals for the supplied pair $(\mathbf z,\eta)$. It does not solve a new dual problem, prove multiplier optimality, or provide directed rounding guarantees. The dense verifier and the Clarabel/SCS references use independently constructed problems, but their solutions are also approximate numerical outputs. Agreement with them is empirical consistency within solver tolerance and reference spread, not a strict finite-precision validation of the theorem.
+
+The diagnostic rerun in Section~\ref{app:A4} covers the six small scenarios and their perturbed variants at $T=100$. It does not systematically cover very small positive totals, extreme negative-cell fractions beyond the controlled perturbations, or multiplier scales larger than those observed in these runs. The separate $T=0$ branch and the binary $T=1$ illustration are boundary checks rather than a numerical stability sweep. The certificate is not a statistical-error bound against the unknown true table, whose total may differ from $T$.
+
+\subsection{Final release serialization audit}
+\label{sec:newds-release}
+
+The frozen paired JSONL stores scalar metrics but not released tables, IVW vectors, or multipliers. The release driver regenerates the same datasets, budgets, seeds, and rel=$10^{-9}$ protocol, reconstructs the affine dual point, applies the feasible-segment mixture and finite-precision reconciliation, and evaluates the final gate. The gate numerator is the raw marginal $L_1$ mismatch on each exact pairwise overlap, and its scale is $s_T=\max\{1,|T|\}$. A release passes only with finite cells, zero negative cells, overlap score at most $10^{-8}$, and absolute total error divided by $s_T$ at most $10^{-8}$. The gate does not use the offline record count $n$. A failed run is rejected rather than counted as released.
+
+The archived 90-run CSV stored its overlap column as $L_1/n$. For those scalar records, the gate score is $(n/s_T)$ times the stored overlap value. The total-error column is an absolute cell-count error, while the archived relative-total column is $E_T^{\mathrm{abs}}/s_T$. The current audit driver stores the raw overlap numerator, $s_T$, the gate score, and the separate $L_1/n$ diagnostic under distinct field names.
+
+Table~\ref{tab:newds-release} summarizes the $90$ fresh runs. Every run passes the gate and has nonnegative-cell ratio one. The utility change is the change in the equal-table mean $L_1$ error relative to that run's finite solver output. The movement column is the largest tablewise direct $L_1$ change divided by $n$. The overlap, absolute-total, and relative-total columns are maxima over seeds. The FT-versus-simplex win column uses strict seedwise inequalities after release serialization. The fresh solver and release counts agree in the other eight groups. The only change is in near-zero NLTCS $\varepsilon=4$, where the release count is $7/10$ versus the fresh solver count $8/10$ after one seedwise strict inequality changes sign. This count change is specific to the near-tie group and does not establish a general serialization effect. The materially separated groups retain their substantive conclusions, and NLTCS $\varepsilon=4$ remains a practical tie. Its release mean minus simplex mean is $-3.37\times10^{-7}$.
+
+\begin{table}[htbp]
+\centering
+\caption{Fresh 90-run final-release audit. Movement is the maximum tablewise $L_1/n$ change. Overlap is the maximum gate score $O_{\mathrm{gate}}$. Total error is shown as both maximum absolute error and maximum relative error $E_T^{\mathrm{rel}}$. The NLTCS $\varepsilon=4$ strict win count is sensitive to near-zero seedwise inequalities; the group result is a practical tie rather than a substantive win/loss conclusion.}
+\label{tab:newds-release}
+\footnotesize
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{llcccccc}
+\toprule
+Dataset & $\varepsilon$ & Max $|\Delta\bar L_1|$ & Max movement & Max $O_{\mathrm{gate}}$ & Max abs. total err. & Max rel. total err. & Release FT wins \\
+\midrule
+NLTCS & 0.1 & $2.57\times10^{-14}$ & $4.87\times10^{-13}$ & $5.56\times10^{-16}$ & $1.09\times10^{-11}$ & $5.25\times10^{-16}$ & 10/10 \\
+NLTCS & 1.0 & $2.29\times10^{-16}$ & $1.84\times10^{-15}$ & $7.17\times10^{-16}$ & $1.46\times10^{-11}$ & $6.75\times10^{-16}$ & 10/10 \\
+NLTCS & 4.0 & $2.22\times10^{-16}$ & $1.70\times10^{-15}$ & $6.96\times10^{-16}$ & $1.09\times10^{-11}$ & $5.06\times10^{-16}$ & 7/10 \\
+Salary & 0.1 & $1.20\times10^{-8}$ & $3.41\times10^{-8}$ & $5.12\times10^{-15}$ & $1.75\times10^{-10}$ & $1.28\times10^{-15}$ & 10/10 \\
+Salary & 1.0 & $1.46\times10^{-8}$ & $2.53\times10^{-8}$ & $4.88\times10^{-15}$ & $1.75\times10^{-10}$ & $1.29\times10^{-15}$ & 0/10 \\
+Salary & 4.0 & $2.64\times10^{-8}$ & $4.01\times10^{-8}$ & $7.77\times10^{-15}$ & $1.75\times10^{-10}$ & $1.29\times10^{-15}$ & 10/10 \\
+Titanic & 0.1 & $4.17\times10^{-12}$ & $7.85\times10^{-11}$ & $3.33\times10^{-15}$ & $1.14\times10^{-12}$ & $7.15\times10^{-16}$ & 9/10 \\
+Titanic & 1.0 & $8.66\times10^{-11}$ & $5.84\times10^{-10}$ & $1.97\times10^{-15}$ & $9.09\times10^{-13}$ & $6.86\times10^{-16}$ & 10/10 \\
+Titanic & 4.0 & $1.48\times10^{-10}$ & $4.27\times10^{-10}$ & $1.91\times10^{-15}$ & $6.82\times10^{-13}$ & $5.31\times10^{-16}$ & 10/10 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+The fresh driver matches archived record sizes, noisy totals to $9.1\times10^{-13}$, and iteration counts for all $90$ runs. It is not a bitwise continuation of archived solver arrays because those arrays and IVW inputs were not saved. The largest current-versus-archived seed-mean solver $L_1$ difference is $2.21\times10^{-7}$; unavailable arrays prevent assigning that scalar difference to transcript regeneration, floating reduction order, or stopping-path variation. Main-text Table~\ref{tab:paired} remains the frozen solver-output summary, while Table~\ref{tab:newds-release} supplies within-run release movement and final-gate evidence. Per-run outputs and the gate regression are archived in the repository.
+
+\section{Formulation comparisons and realizability}
+\subsection{Item-by-item comparison with GReM-LNN}
+\label{sec:grem}
+
+Table~\ref{tab:grem} compares the formulation studied here with GReM-LNN of Mullins et al. (NeurIPS 2024). The coordinate analysis shows proportionality only in a restricted equal-variance direct-source model. Fused transcripts, heteroscedastic or repeated measurements, missing residuals, regularization, and the hard fixed total distinguish the full formulations. This is a formulation comparison, not an equal-accuracy solver ranking.
+
+\begin{table}[htbp]
+\centering
+\caption{Formulation-level comparison with GReM-LNN. The middle column records properties of the cited formulation and does not assert implementation details beyond what the reference states.}
+\label{tab:grem}
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{tabularx}{\textwidth}{p{2.1cm}XX}
+\toprule
+Item & GReM-LNN & FT-JMP \\
+\midrule
+Coordinates & residual basis $R_\tau=D_\tau M_\tau$, with orthogonal row spaces and Kronecker-structured pseudoinverse & released-table cells, with a zero-sum Helmert basis and axis-wise matrix-free contraction \\
+Objective & weighted least squares in residual coordinates, weight $K_{\tau,i}=2^{|\tau|}D_\tau D_\tau^{\top}$, described by the authors as a heuristic & Euclidean projection in table coordinates, with a fixed-total constraint and a weight rule that is invariant to a common positive rescaling \\
+Cellwise nonnegativity & reconstructed workload marginal cells are constrained nonnegative through the residual inequalities & released workload table cells are constrained nonnegative \\
+Global realizability & not guaranteed in general on cyclic workloads & not guaranteed in general on cyclic workloads \\
+Total & common total is induced by residual coordinates and fitted as a residual variable, without a hard equality to a clipped external total & every table total is fixed to $T=\max(\widetilde N,0)$ \\
+Overlap consistency & automatic through the shared residual representation & imposed by affine equality constraints and checked by the independent KKT verifier \\
+Total of zero & handled as an ordinary residual, with no separate branch & separate branch returning the unique all-zero collection \\
+Dual structure & projected dual ascent with a closed-form primal update at each round & dual accelerated proximal gradient with adaptive restart and a segment-potential rate \\
+Certificate & none reported after the solve & computable distance bound plus an independent KKT verification with three return states \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Unified contrast coordinates and weight comparison.}
+\label{sec:grem-metric}
+
+The GReM-LNN residual objective uses the block matrix
+\[
+K_{S,i}=2^{|S|}D_SD_S^\top
+\]
+in its local-nonnegativity quadratic program. The FT-JMP released-table objective induces workload Gram blocks
+\[
+H_F=\operatorname{diag}_{S\neq\varnothing}(w_S I).
+\]
+These raw formulas are expressed in different coordinates, so their appearance alone does not establish that the underlying quadratic geometries are unrelated.
+
+Let \(Q_S\) be the orthonormal Helmert basis for the zero-sum subspace of the attributes in \(S\). The GReM difference matrix \(D_S\) has the same row space and full row rank. Hence the invertible matrix \(B_S=D_SQ_S\) satisfies
+\[
+D_S=B_SQ_S^\top.
+\]
+For a marginal vector \(\mu_S\), define its residual and canonical contrast coordinates by
+\[
+\alpha_S=D_S\mu_S,\qquad x_S=Q_S^\top\mu_S.
+\]
+Then \(\alpha_S=B_Sx_S\). More generally, if
+\[
+K_{S,i}=c_{S,i}D_SD_S^\top
+=c_{S,i}B_SB_S^\top,
+\]
+the corresponding residual term becomes
+\[
+(\alpha_S-z_{S,i})^\top K_{S,i}^{-1}(\alpha_S-z_{S,i})
+=
+c_{S,i}^{-1}
+\left\|x_S-B_S^{-1}z_{S,i}\right\|_2^2.
+\]
+If \(z_{S,i}=D_Sy_{S,i}\) for a noisy marginal vector \(y_{S,i}\), then
+\[
+B_S^{-1}z_{S,i}=Q_S^\top y_{S,i}.
+\]
+Thus a scalar residual covariance is isotropic after whitening and transformation to canonical contrasts.
+
+For FT-JMP, the embedding from a shared block \(x_S\) into table \(C\supseteq S\) is
+\[
+P_{C,S}
+=
+Q_S\otimes
+\bigotimes_{a\in C\setminus S}\frac{\mathbf 1_{n_a}}{n_a}.
+\]
+Its Gram scalar is
+\[
+P_{C,S}^\top P_{C,S}
+=
+\left(\prod_{a\in C\setminus S}\frac1{n_a}\right)I,
+\]
+and summing over all tables containing \(S\) gives
+\[
+w_S
+=
+\sum_{C\in W:\,S\subseteq C}
+\prod_{a\in C\setminus S}\frac1{n_a}.
+\]
+For the objective \(\frac12\|\mathbf z-\mathbf q\|_2^2\), the shared-coordinate Hessian is \(w_SI\). Omitting the factor \(1/2\) would instead give \(2w_SI\).
+
+The covariance theorem for decomposition of an isotropic noisy marginal \(y_\gamma\) gives the residual scale
+\[
+c_{S,\gamma}
+=
+\sigma_\gamma^2
+\prod_{a\in\gamma\setminus S}n_a.
+\]
+For a source multiset \(\{\gamma_i\}\), the canonical GReM precision scalar is
+\[
+p_S^{\mathrm{GReM}}
+=
+\sum_{i:\,S\subseteq\gamma_i}c_{S,\gamma_i}^{-1}.
+\]
+If the direct source multiset equals the target workload \(W\), every source has the same standard deviation \(\sigma\), and there is no IVW fusion or repeated-measure consolidation, then
+\[
+p_S^{\mathrm{GReM}}=\sigma^{-2}w_S
+\]
+for every nonempty block \(S\). The two block metrics are then proportional by one global factor.
+
+Proportionality need not hold under heteroscedastic sources. Consider the binary workload
+\[
+W=\bigl\{\{1,2\},\{1\}\bigr\},\qquad n_1=n_2=2.
+\]
+The FT-JMP weights are
+\[
+w_{\{1\}}=\frac12+1=\frac32,\qquad
+w_{\{2\}}=\frac12.
+\]
+If the two direct marginal standard deviations are \(\sigma_{12}=2\) and \(\sigma_1=1\), then
+\[
+p_{\{1\}}^{\mathrm{GReM}}
+=
+\frac{1}{2^2\cdot2}+1
+=
+\frac98,
+\qquad
+p_{\{2\}}^{\mathrm{GReM}}
+=
+\frac{1}{2^2\cdot2}
+=
+\frac18.
+\]
+Consequently,
+\[
+\frac{p_{\{1\}}^{\mathrm{GReM}}}{w_{\{1\}}}=\frac34,
+\qquad
+\frac{p_{\{2\}}^{\mathrm{GReM}}}{w_{\{2\}}}=\frac14,
+\]
+so no single proportionality constant applies to both blocks. This is an algebraic counterexample for heteroscedastic direct sources. It does not establish better statistical utility for FT-JMP.
+
+The \(2^{|S|}\) factor in the GReM-LNN local-nonnegativity program is described by its authors as a residual weighting choice. One such term becomes \(2^{-|S|}I\) in the canonical contrast coordinates above. It should not be identified automatically with the marginal-decomposition covariance scale \(\sigma_\gamma^2\prod_{a\in\gamma\setminus S}n_a\), because the two formulas correspond to different stated measurement or weighting constructions.
+
+The deterministic audit \path{audit/metric_coordinate_check.py} checks the coordinate identity, the embedding Gram scalars, equality with the solver's \texttt{w} dictionary, equal-variance proportionality, and the heteroscedastic counterexample. On the committed run, the coordinate reconstruction and quadratic-form errors are below \(8.9\times10^{-16}\), the solver-weight difference is zero, and the two counterexample ratios are \(0.75\) and \(0.25\). It writes \path{metric_coordinate_check.json} and \path{metric_coordinate_check.csv}.
+
+Both complete methods constrain cells of the released workload tables, and neither guarantees a nonnegative full joint table or global realizability on a cyclic workload. The remaining substantive differences are the hard clipped common total, treatment of fused versus direct measurements, GReM-LNN regularization, overlap parameterization, solver, stopping verification, and post-solve distance certificate.
+
+The public GReM-LNN reference implementation (commit \path{ab6375f5b132b65fdc8e21665508ff5b6b36ca3a}; \url{https://github.com/bcmullins/efficient-marginal-reconstruction}) uses degree-dependent residual scales, a fitted empty-set total, regularization, a step-size loop, and heuristic stopping. Default-solver runtime, memory, and KKT-pass counts are therefore not compared without aligning covariance weights, total treatment, regularization, stopping tolerance, timing boundary, and memory instrumentation. When the objective and feasible set are aligned, objective agreement and a common residual tolerance are the relevant checks. The deterministic coordinate audit verifies the metric algebra only.
+
+\subsection{Cyclic realizability diagnostic}
+\label{sec:s72}
+
+On $2000$ random collections from a specified symmetric family, each with one-way marginals fixed at $0.5$ and three pairwise correlations drawn independently and uniformly from $[-1,1]$, the Fourier interval test and the realizability program agree in $2000/2000$ decisions. Of the $2000$ sampled triples, $648$ have a non-empty Fourier interval and $1352$ are infeasible, a fraction of $0.324$ consistent with the tetrahedral volume $1/3$ of the realizable set. The sample is drawn from the full cube and is not filtered for realizability. The $500$ chain (hypertree) collections are all realizable. This is an empirical check, not a general proof, and the collections are locally consistent by construction.
+
+\subsection{RMC correspondence and boundary cases}
+\label{app:D}
+
+The feasible-set equivalence in Section~\ref{sec:projection} of the main text establishes the correspondence for a positive total and a normalized collection. This part makes the scale mapping explicit and completes the boundary cases that the main-text lemma states only for its regular regime. Write $\mathcal F_T$ for the count-coordinate feasible collection of tables with total $T$, and $\mathcal F_1$ for its normalized counterpart with unit total.
+
+\subsubsection{Positive total and the scale correspondence}
+\label{app:D1}
+
+\textbf{Scale invariance.} For $T>0$, the map
+\[
+\phi_T(\mathbf z)=\mathbf z/T
+\]
+is a linear bijection from $\mathcal F_T$ to $\mathcal F_1$ that preserves every constraint class, and the projection problem has corresponding minimizers in the two coordinates.
+
+\textit{Proof.} Since $T>0$, non-negativity is preserved: $\mathbf z\geq\mathbf 0$ is equivalent to $\mathbf z/T\geq\mathbf 0$. The total maps as $\mathbf 1^{\top}(\mathbf z/T)=(\mathbf 1^{\top}\mathbf z)/T=1$, and marginalization is linear and commutes with scalar division, so
+\[
+\Pi_{C\to J}(\mathbf z_C/T)=\Pi_{C'\to J}(\mathbf z_{C'}/T)
+\quad\Longleftrightarrow\quad
+\Pi_{C\to J}\mathbf z_C=\Pi_{C'\to J}\mathbf z_{C'}.
+\]
+Thus $\phi_T$ maps $\mathcal F_T$ onto $\mathcal F_1$, with inverse $\mathbf z=T\bm\mu$. Writing $\mathbf z=T\bm\mu$ in the count objective gives
+\[
+\tfrac12\|\mathbf z-\mathbf q\|_2^2
+=\tfrac{T^2}{2}\left\|\bm\mu-\frac{\mathbf q}{T}\right\|_2^2,
+\]
+so the two objectives differ only by the positive factor $T^2$ and share the same minimizing argument. \hfill$\square$
+
+\subsubsection{Zero total}
+\label{app:D2}
+
+\textbf{Zero-total singleton.} When $T=0$, the only feasible collection is the all-zero collection, $\mathcal F_0=\{\mathbf 0\}$.
+
+\textit{Proof.} Nonnegative cells with zero table sum must all be zero, and overlap equalities then hold automatically. Division by $T$ is undefined, so the implementation uses the dedicated zero-total branch exercised by the zero-total and clipped-negative-total regression tests. This characterizes feasibility under the clipped total; when the noisy total is negative, the zero output need not estimate the true table accurately. $\square$
+
+\subsubsection{Single table, disjoint tables, and the empty workload}
+\label{app:D3}
+
+The region-graph correspondence remains valid in the reduced cases. A single table is one simplex and has a one-node hypertree. Pairwise disjoint attribute components form a forest of table regions, and a joint distribution is obtained by the product measure when the normalized tables are internally realizable. In this formulation the disconnected components still share the same released total $T$, represented by the common empty-region coordinate. If different components have distinct externally fixed totals $T_\ell$, the empty coordinate must be replaced by component-specific total coordinates and the common-total theorem no longer applies unchanged. For an empty workload there are no table variables; at $T=0$ the solver returns immediately, while at $T>0$ the caller must short-circuit because no table group exists.
+
+These statements follow directly from the constraint definitions and the running-intersection characterization.
+
+\textbf{Explicit unequal-order example.} Let all domains be binary and use
+\[
+Q=\frac1{\sqrt2}\begin{pmatrix}1\\-1\end{pmatrix},
+\qquad
+u=\frac12\begin{pmatrix}1\\1\end{pmatrix}.
+\]
+For $W=\{AB,BC,B\}$ and $T=1$, retain only the empty block and the shared $B$ block:
+\[
+x_\varnothing=1,\qquad x_B=\frac{\sqrt2}{10},
+\]
+with every other free block equal to zero. Then
+\[
+\mu_B=u+Qx_B=
+\begin{pmatrix}0.6\\0.4\end{pmatrix},
+\]
+\[
+\mu_{AB}=u_A\otimes\mu_B=
+\begin{pmatrix}
+0.3&0.2\\
+0.3&0.2
+\end{pmatrix},
+\qquad
+\mu_{BC}=\mu_B\otimes u_C=
+\begin{pmatrix}
+0.3&0.3\\
+0.2&0.2
+\end{pmatrix}.
+\]
+All entries are nonnegative, each table sums to one, and
+\[
+\Pi_{AB\to B}\mu_{AB}=\Pi_{BC\to B}\mu_{BC}=\mu_B.
+\]
+The maximal regions are $AB$ and $BC$, while $B$ is both their separator and a contained released table. Defining $\theta_B$ from either maximal region gives the same displayed vector. Multiplying every table and $T$ by the same positive count scale gives the corresponding count-coordinate example.
+
+\subsubsection{Duplicate tables and duplicate regions}
+\label{app:D4}
+
+\textbf{De-duplication and measurement multiplicity.} Exact duplicate references to one fused transcript table do not create a new feasible region. Keeping one copy leaves the feasible set unchanged and prevents the same squared residual from being counted multiple times in the released-table objective and Gram weights. This convention does not discard genuinely independent measurements on the same attribute set. Such measurements must first be combined by the inverse-variance or general weighted measurement model, or retained explicitly with their own objective weights.
+
+\textit{Proof.} Two list entries with the same attribute set $C$ generate the same cell variables, total rows, and overlap rows. Repeating them does not change the projection feasible set, but an unweighted sum of identical residual terms changes the objective and the block Gram weights. On the binary example, repeating one table doubles its contribution to the empty-block weight from $0.25$ to $0.5$. De-duplication restores the single-transcript objective. If the repeated entries are independent noisy releases, the correct objective is instead a weighted sum whose weights encode their measurement variances, and IVW fusion represents the same information through one fused table with induced weights. The experimental workloads contain distinct table views after this preprocessing. $\square$
+
+\subsubsection{Scope on cyclic graphs}
+\label{app:D5}
+
+The correspondence above identifies the local feasible set and does not by itself certify global realizability. Under the running intersection property, the region graph is a hypertree and the local polytope equals the global marginal polytope, $\mathcal P_{\mathrm{loc}}=\mathcal M$, by the realization result in Section~\ref{sec:s9cyc}. The practical graph test is the existence of a junction tree in which the maximal regions containing each attribute form a connected subtree. When the property fails, the local polytope can be strictly larger, as shown by the triangular binary counterexample, but a cyclic graph is not a sufficient condition for non-realizability. The independent uniform triangular collection remains realizable because the binary triangle Fourier interval analyzed in Section~\ref{sec:s72} is non-empty.
+
+Let $\mathcal V=\bigcup_{C\in W}C$ be the full attribute universe. For a returned collection $\widehat{\boldsymbol\mu}_C$, global realizability is decided by the joint-domain feasibility linear program
+\[
+\mathbf p_{\mathrm{joint}}\geq\mathbf 0,\qquad
+\Pi_{\mathcal V\to C}\mathbf p_{\mathrm{joint}}=\widehat{\boldsymbol\mu}_C\quad(C\in W),\qquad
+\mathbf 1^\top\mathbf p_{\mathrm{joint}}=T.
+\]
+The joint variable $\mathbf p_{\mathrm{joint}}$ has $\prod_{a\in\mathcal V}n_a$ cells, so this check is practical only when the full attribute domain is small. It is a post-processing feasibility check and adds no additional privacy budget. An infeasible result does not invalidate the FT-JMP projection under its local constraints. It means that no single joint distribution matches all returned marginals. A separate global-variable projection or a synthesis model is then required to produce one joint table, and FT-JMP does not solve that exponentially sized problem automatically. On a cyclic workload, FT-JMP therefore returns a locally consistent projection without an automatic global realizability certificate.
+
+\section{Additional experiments}
+\subsection{Detailed gap audit on the six Loans sizes}
+\label{sec:s4}
+
+Table~\ref{tab:gapdetail} is an independent signed-difference re-audit produced by \path{gap_loans_worker.py}; it is not the certificate batch from \path{cert_loans_worker.py}. Fresh processes and checkpoint rounding can shift stopping iterations by $50$ or $100$, while both batches pass the same KKT verifier at order $10^{-12}$. When the candidate has negative cells, $f(\mathbf z)-\mathcal D(\boldsymbol\eta)$ can be negative and is a signed diagnostic rather than a primal-dual gap.
+
+\begin{table}[htbp]
+\centering
+\caption{Independent signed primal--dual difference audit on six Loans sizes (separate \texttt{gap\_loans\_worker} subprocess, seed 1001, $\varepsilon=1$; all pass at $10^{-7}$). K=768 uses rel=$10^{-10}$ and other sizes rel=$10^{-9}$. Negative values are signed diagnostics, not primal-dual gaps.}
+\label{tab:gapdetail}
+\small
+\setlength{\tabcolsep}{5pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{rccccccc}
+\toprule
+$K$ & Cells & Iterations & rel & Signed difference & $\delta_1$ & Max norm. KKT residual & KKT result \\
+\midrule
+64 & 5{,}221 & 250 & $10^{-9}$ & $-8.84\times10^{-7}$ & $2.04\times10^{-10}$ & $1.37\times10^{-14}$ & Pass \\
+128 & 22{,}753 & 300 & $10^{-9}$ & $-6.99\times10^{-4}$ & $2.73\times10^{-10}$ & $5.95\times10^{-13}$ & Pass \\
+256 & 92{,}891 & 750 & $10^{-9}$ & $-1.90\times10^{-2}$ & $3.82\times10^{-10}$ & $9.28\times10^{-13}$ & Pass \\
+512 & 386{,}453 & 1200 & $10^{-9}$ & $2.84\times10^{-1}$ & $4.73\times10^{-10}$ & $3.76\times10^{-12}$ & Pass \\
+768 & 1{,}024{,}973 & 3400 & $10^{-10}$ & $1.26\times10^{-2}$ & $5.26\times10^{-10}$ & $7.93\times10^{-13}$ & Pass \\
+1024 & 2{,}334{,}192 & 3500 & $10^{-9}$ & $-1.43$ & $4.85\times10^{-10}$ & $2.01\times10^{-12}$ & Pass \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\subsection{Reproducible configurations and the constraint-matrix storage derivation}
+\label{sec:s5}
+
+The configurations below are fixed by the experiment scripts; the storage derivation uses dimension-based matrix counts rather than measured peak memory.
+
+\subsubsection{Approx-PGM configuration}
+\label{sec:s51}
+
+Approx-PGM is the mbi 2.0.0 \texttt{ApproxMirrorDescent} solver run on the same region graph, with the call
+\begin{center}
+\texttt{ApproxMirrorDescent(stepsize=$2/(L T)$, oracle\_iters=1)}.
+\end{center}
+Each released table is an identity-measurement L2 term with standard deviation $1.0$, and $T$ is passed as \texttt{known\_total}. Thus the reported adapter uses the same unit-weight IVW least-squares data term as the table-space projection, while the mirror-descent geometry, marginal inference oracle, and finite outer-round stopping rule differ. With one inner oracle iteration this is a finite-round approximation, not a certified exact solution of the main-text projection. The only varied stopping parameter is the outer-round count. At $K=64$, larger Loans workloads did not complete one optimizer round in the available mbi CPU environment. The reported acceptance count is therefore specific to this mbi version, adapter, recorded step sizes, oracle setting, and round cap. It is not a general negative result for the RMC local-polytope formulation, CONVEX-GBP, mirror descent, or alternative schedules and implementations.
+
+The separate CONVEX-GBP pilot uses its \texttt{mbi} routine as the marginal oracle in mirror descent at $K=64$. With $L=1$ and step size $4.71\times10^{-5}$, the overlap residual plateaus near $4.7\times10^{-3}$ through $5{,}000$ iterations. A tenfold larger step destabilizes the run, and five inner iterations lower the plateau only to about $1.3\times10^{-3}$. The twenty-inner-iteration configuration fails during XLA compilation in this environment. Totals remain near $10^{-10}$, but overlap consistency is not reached. These observations are specific to the recorded pilot and are not a general ranking of RMC methods.
+
+\subsubsection{TSTR configuration}
+\label{sec:s52}
+
+Both datasets use \texttt{FactoredInference(domain, metric="L2", iters=40)} followed by generation of $10{,}000$ synthetic rows. The DP transcript is measured on the full dataset; the $70/30$ stratified split with \texttt{random\_state=0} is drawn afterward and used only for scoring. Held-out records therefore contribute to the released marginals, so these are full-data-release utility measurements scored on a holdout split rather than independent-test generalization estimates.
+
+Across 15 runs for each private method, comprising three budgets and five seeds, the pooled IVW, clipping, simplex, and FT-JMP ranges are Adult AUC $0.726$--$0.748$ and accuracy $0.768$--$0.777$, and Loans AUC $0.494$--$0.511$. The train-only real-data references are Adult AUC $0.760$ and accuracy $0.796$, and Loans AUC $0.631$ and accuracy $0.802$. These pooled ranges do not establish an FT-JMP downstream advantage because the real-training classifier uses only the $70\%$ training split, whereas every DP route receives a full-data transcript.
+
+The FT-JMP tables are a locally consistent marginal collection, not a certified joint distribution on cyclic workloads. \texttt{FactoredInference} fits a separate graphical model and may change the exact FT-JMP overlap residuals during its own optimization. The results therefore evaluate downstream predictive utility of the generated synthetic rows, not global realizability or exact preservation of every repaired equality after synthesis. For Adult, the target is \texttt{income>50K} and the classifier is logistic regression with \texttt{max\_iter=1000}. For Loans, the $K=128$ workload uses an eight-column subset and target \texttt{loan\_status}; the three delinquency levels are collapsed into one positive class, and binary AUC is computed from their summed probabilities with \texttt{max\_iter=2000}. The macro one-vs-rest AUC is retained in the result file but is not the primary criterion. The scorer and per-seed records are in \path{experiments/tstr/}.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.70\textwidth]{figures/fig6_tstr.png}
+\caption{TSTR: the four methods show similar observed AUC on Adult and near-chance performance on Loans.}
+\label{fig:tstr}
+\end{figure}
+
+
+
+\subsubsection{Storage derivation and compressed overlap layouts}
+\label{sec:s53}
+
+The full pairwise reference implementation in \path{audit/explicit_model.py} retains one equality block for every table pair and their intersection. At the full Loans scaling-suite size ($K=1024$), it has $M=2{,}334{,}192$ cell variables, $3{,}152{,}697=1{,}024+3{,}151{,}673$ constraint rows, and $666{,}764{,}637$ non-zero entries.
+
+A dense float64 representation would require
+\[
+\frac{3{,}152{,}697\times 2{,}334{,}192\times 8}{2^{30}}
+=54{,}828.8\ \text{GiB}.
+\]
+A sparse CSR representation, using 8-byte float64 values, 4-byte integer column indices, and 4-byte row pointers, requires
+\[
+\frac{666{,}764{,}637\times(8+4)+(3{,}152{,}697+1)\times4}{2^{30}}
+=7.46\ \text{GiB}.
+\]
+These are matrix-only storage figures for that particular unreduced row construction. They are not measured peak memory of a QP factorization or solver process.
+
+\paragraph{Star and auxiliary-marginal layouts}
+Let $N_C$ be the number of cells in table $C$, and let $N_S=\prod_{a\in S}n_a$ be the size of marginal block $S$. Let $\mathcal S_{\mathrm{sh}}$ contain every nonempty marginal block occurring in at least two de-duplicated tables, and let $m_S$ be the number of occurrences. For each $S$, choose a reference table $c(S)$ with minimum $N_C$. A star layout compares every other occurrence with that reference marginal. Its row and non-zero counts are
+\begin{align}
+R_\star
+&=K+\sum_{S\in\mathcal S_{\mathrm{sh}}}(m_S-1)N_S,\\
+Z_\star
+&=M+\sum_{S\in\mathcal S_{\mathrm{sh}}}
+\left[
+\sum_{C\supseteq S}N_C+(m_S-2)N_{c(S)}
+\right].
+\end{align}
+The first $M$ nonzeros are the $K$ total rows. The repeated reference marginal contributes $N_{c(S)}$ entries in each comparison.
+
+An auxiliary-marginal layout introduces a variable vector $\boldsymbol\theta_S$ for each shared block and imposes $\Pi_{C\to S}\mathbf z_C=\boldsymbol\theta_S$. Its dimensions are
+\begin{align}
+R_\theta
+&=K+\sum_{S\in\mathcal S_{\mathrm{sh}}}m_SN_S,\\
+P_\theta
+&=M+\sum_{S\in\mathcal S_{\mathrm{sh}}}N_S,\\
+Z_\theta
+&=M+\sum_{S\in\mathcal S_{\mathrm{sh}}}
+\left[
+\sum_{C\supseteq S}N_C+m_SN_S
+\right].
+\end{align}
+For either sparse layout, the CSR matrix-storage estimate is
+\[
+G(Z,R)=\frac{12Z+4(R+1)}{2^{30}}\ \text{GiB}.
+\]
+The shared-block family includes a complete smaller clique when it is contained in a larger clique. For the equal-order Loans workloads, every full clique block has $m_S=1$ and therefore creates no overlap row. Table~\ref{tab:compressed_layout} reports the resulting explicit-layout counts for $K=1024$.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Explicit equality-layout counts for Loans $K=1024$. The auxiliary layout adds $227{,}892$ marginal variables. CSR storage covers only the equality matrix with 8-byte values and 4-byte indices.}
+\label{tab:compressed_layout}
+\begin{tabular}{lrrrr}
+\toprule
+Layout & Rows & Variables & Nonzeros & CSR (GiB) \\
+\midrule
+Full pairwise & $3{,}152{,}697$ & $2{,}334{,}192$ & $666{,}764{,}637$ & $7.463$ \\
+Star reference & $686{,}431$ & $2{,}334{,}192$ & $17{,}330{,}035$ & $0.196$ \\
+Auxiliary marginal & $914{,}323$ & $2{,}562{,}084$ & $16{,}890{,}591$ & $0.192$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Analytic rank and remaining redundancy}
+For the down-closed Helmert block family $D$, define
+\[
+r_F=\sum_{\varnothing\neq S\in D}\prod_{a\in S}(n_a-1).
+\]
+Proposition~\ref{app:C1} gives $\operatorname{range}(A_F)=\ker E$, so the full affine equality matrix has
+\[
+\operatorname{rank}(E)=M-r_F.
+\]
+At $K=1024$, $r_F=1{,}766{,}430$ and $\operatorname{rank}(E)=567{,}762$. The retained pairwise system therefore has $2{,}584{,}935$ more rows than its analytic rank. The star count also exceeds the rank because transitive and coarser marginal equalities can remain. Neither compressed layout is claimed to be row-minimal or to minimize factorization fill-in. The rank formula was checked against dense numerical ranks on small mixed-order and nested synthetic workloads, not by an SVD at $K=1024$.
+
+\paragraph{Deterministic QP equivalence check}
+The script \path{audit/compressed_constraint_model.py} constructs all three sparse layouts and solves deterministic perturbed-uniform QP instances with Clarabel. It is not a DP-utility or solver-benchmark experiment. On five small overlapping, disconnected, cyclic, and nested cases, the maximum primal difference from the pairwise solution is $7.11\times10^{-15}$ and the maximum original pairwise-equality residual is $2.84\times10^{-14}$. Table~\ref{tab:compressed_qp} reports the representative deterministic $K=64$ run.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Single deterministic Loans QP equivalence run. Times are Clarabel solver-reported times on the same perturbed-uniform instance and are not a multi-seed performance comparison.}
+\label{tab:compressed_qp}
+\begin{tabular}{llrrrr}
+\toprule
+$K$ & Layout & Status & Time (s) & $\max\|\Delta z\|_\infty$ & Pairwise residual \\
+\midrule
+64 & Pairwise & optimal & $6.789$ & $0$ & $9.95\times10^{-14}$ \\
+64 & Star & optimal & $0.856$ & $3.55\times10^{-15}$ & $9.95\times10^{-14}$ \\
+64 & Auxiliary & optimal & $0.930$ & $2.94\times10^{-15}$ & $9.95\times10^{-14}$ \\
+128 & Pairwise & optimal & $303.606$ & $0$ & $1.28\times10^{-13}$ \\
+128 & Star & optimal & $5.180$ & $1.78\times10^{-15}$ & $1.99\times10^{-13}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The $K=128$ auxiliary-marginal run returned \texttt{optimal\_inaccurate} at the requested $10^{-10}$ tolerance. Its primal difference was $8.70\times10^{-7}$, its pairwise residual was $1.83\times10^{-12}$, and its objective difference was $3.14\times10^{-11}$. Its $5.511$-second reported time is therefore not presented as an equal-accuracy timing. The converged pairwise and star runs use the same deterministic instance and iteration count, but one run is insufficient for a general runtime ranking.
+
+The count sweep, QP residuals, objectives, timings, and statuses are archived in \path{audit/results/}. The matrix-free FT-JMP solver constructs none of these explicit $E$ layouts, and its measured process peaks are not factorization-memory measurements for a generic sparse QP solver.
+
+\paragraph{Same real-transcript QP comparison}
+The deterministic check above uses a perturbed-uniform input. The same-transcript QP comparison (archive label M6) instead runs FT-JMP, the star reference-marginal QP, and the auxiliary shared-marginal QP on the same real Loans DP transcript at $K=64,128,256$, $\varepsilon=1$, and seed $1001$. Because the count scale is large, QP variables are normalized as $p=z/T$; equivalence is assessed from normalized feasibility, normalized solution difference, and relative objective difference rather than an absolute count-coordinate tolerance. Each method runs in a separate process so that peak RSS is attributable to one solver. The driver is \path{audit/m6_real_transcript_qp.py}, and \path{audit/aggregate_m6_isolated.py} writes the committed CSV and Markdown summary.
+
+\begin{table}[htbp]
+\centering
+\scriptsize
+\caption{Process-isolated same-transcript QP comparison on one real Loans transcript per size (archive label M6). ``Selected solve'' is the successful solver-reported time. ``Wall'' includes layout construction, all tolerance attempts, and any fallback. FT-JMP differences are zero because the cached FT-JMP solution is the comparison reference.}
+\label{tab:m6_real_qp}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{clrrrrrrr}
+\toprule
+$K$ & Method & Build (s) & Selected solve (s) & Wall (s) & Peak RSS (MiB) & Eq. residual & $\|\Delta z\|/\max(1,\|z\|)$ & Rel. objective diff. \\
+\midrule
+64 & FT-JMP & 0.041 & 6.628 & 6.643 & 213.86 & $1.90\!\times\!10^{-15}$ & $0$ & $0$ \\
+64 & Star QP & 0.009 & 2.424 & 6.720 & 220.80 & $3.72\!\times\!10^{-14}$ & $5.76\!\times\!10^{-8}$ & $1.78\!\times\!10^{-10}$ \\
+64 & Auxiliary QP & 0.008 & 2.181 & 6.704 & 232.95 & $9.60\!\times\!10^{-14}$ & $5.67\!\times\!10^{-8}$ & $1.72\!\times\!10^{-10}$ \\
+128 & FT-JMP & 0.079 & 16.447 & 16.478 & 214.25 & $1.16\!\times\!10^{-14}$ & $0$ & $0$ \\
+128 & Star QP & 0.020 & 12.989 & 37.169 & 343.19 & $1.11\!\times\!10^{-14}$ & $2.33\!\times\!10^{-8}$ & $3.32\!\times\!10^{-11}$ \\
+128 & Auxiliary QP & 0.020 & 4.942 & 8.761 & 470.05 & $1.36\!\times\!10^{-12}$ & $3.35\!\times\!10^{-11}$ & $3.09\!\times\!10^{-11}$ \\
+256 & FT-JMP & 0.153 & 92.391 & 92.462 & 214.34 & $8.99\!\times\!10^{-15}$ & $0$ & $0$ \\
+256 & Star QP & 0.109 & 61.290 & 121.206 & 774.55 & $1.35\!\times\!10^{-14}$ & $7.82\!\times\!10^{-8}$ & $1.07\!\times\!10^{-10}$ \\
+256 & Auxiliary QP & 0.143 & 36.093 & 59.461 & 976.45 & $1.01\!\times\!10^{-11}$ & $9.48\!\times\!10^{-11}$ & $9.43\!\times\!10^{-11}$ \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+Selected solver time and total method wall time are different quantities. The wall time includes layout construction, tolerance attempts, and fallback solves. At $K=128$, the auxiliary run uses the SCS fallback after Clarabel does not meet the selected agreement check; at $K=256$, the auxiliary run again uses SCS. The reported selected solve times correspond to successful solver calls. The evidence is bounded to this four-vCPU host, one seed, and $K\le256$: optimized sparse QP formulations can have lower selected solve time, while FT-JMP has nearly flat measured RSS near $214$ MiB. It does not establish a large-$K$ crossover, a memory scaling law, or a universal solver ranking. Per-method JSON files, attempt logs, environment information, and summaries are archived with the process-isolated driver in \path{audit/results/}.
+
+\subsection{Additional derivations, tables, and figures}
+\label{sec:s9}
+
+This section gives the numerical corollary, realizability arguments, supporting tables, and figures cited by the main text.
+
+\subsubsection{Numerical corollary on the solver output}
+\label{sec:s9cor}
+
+\textbf{Statistical corollary on the numerical output.} The numerical bound below is checked on the six scenarios against a feasible same-total comparison table, reporting the measured distance and the two bounds. Table~\ref{tab:corollary} shows the measured distance satisfies both bounds at every scenario. On the two scenarios with a nonzero certificate radius, S4 and S6, the tighter bound is visibly smaller than the loose bound, $70.02$ versus $76.01$ and $61.26$ versus $63.19$, while on the remaining scenarios the certificate radius is zero and all three values coincide. The archived Clarabel/SCS solution differences are recorded in \path{audit/results/qp_reference_comparison.csv}; the largest tabulated Euclidean solution difference is $3.67\times10^{-11}$.
+
+\textbf{Numerical output bound.}
+\label{prop:numerical-output-bound}
+Let $\mathbf z$ be a numerical candidate with a certificate $\|\mathbf z-\mathbf z^\star\|_2\leq B$, and let $\mathbf q$ be the solver input. For any feasible comparison table $\mathbf p_{\mathrm{cmp}}\in\mathcal F_T$, where $\mathcal F_T$ is the fixed-total feasible set of the main projection,
+\begin{equation}
+\label{eq:corloose}
+\|\mathbf z-\mathbf p_{\mathrm{cmp}}\|_2\leq B+\|\mathbf q-\mathbf p_{\mathrm{cmp}}\|_2,
+\end{equation}
+and the tighter bound
+\begin{equation}
+\label{eq:cortight}
+\|\mathbf z-\mathbf p_{\mathrm{cmp}}\|_2\leq B+\sqrt{\|\mathbf q-\mathbf p_{\mathrm{cmp}}\|_2^2-\big[\|\mathbf q-\mathbf z\|_2-B\big]_+^2},
+\end{equation}
+where $[x]_+=\max(x,0)$.
+
+
+\textit{Proof.} The triangle inequality through the exact projection gives $\|\mathbf z-\mathbf p_{\mathrm{cmp}}\|_2\leq B+\|\mathbf z^\star-\mathbf p_{\mathrm{cmp}}\|_2$, and applying the non-expansive corollary of Proposition~\ref{thm:noincrease} of the main text to the second term yields~\eqref{eq:corloose}. For the tighter form, the projection movement satisfies $\|\mathbf q-\mathbf z^\star\|_2\geq[\|\mathbf q-\mathbf z\|_2-B]_+$ by the reverse triangle inequality. Substituting this lower bound into the squared-error identity of Proposition~\ref{thm:noincrease} of the main text gives $\|\mathbf z^\star-\mathbf p_{\mathrm{cmp}}\|_2^2\leq\|\mathbf q-\mathbf p_{\mathrm{cmp}}\|_2^2-[\|\mathbf q-\mathbf z\|_2-B]_+^2$, and the triangle inequality through $\mathbf z^\star$ yields~\eqref{eq:cortight}. The square-root term is no larger than $\|\mathbf q-\mathbf p_{\mathrm{cmp}}\|_2$, so the tighter bound is never worse than the loose one.
+\hfill$\square$
+
+\subsubsection{Realizability on hypertrees and on cyclic structures}
+\label{sec:s9cyc}
+
+Write $\mathcal{P}_{\mathrm{loc}}$ for the local polytope of the fully saturated region graph and $\mathcal{M}$ for the set of all marginals of some joint distribution, so that Section~\ref{sec:projection} of the main text identifies the feasible set with the projection of $\mathcal{P}_{\mathrm{loc}}$ onto the released tables.
+
+\textbf{Hypertree realization proposition.}
+\label{prop:hypertree}
+If the maximal released regions admit a junction tree satisfying the running intersection property (the region graph is a hypertree), then $\mathcal{P}_{\mathrm{loc}}=\mathcal{M}$: every non-negative, locally consistent, normalized collection of tables is the marginal of some joint distribution.
+
+
+\textit{Proof.} Root the hypertree at $C_0$ and order the regions so each region follows its parent. We build a joint distribution inductively, keeping the prescribed pseudo-marginal on every processed region. The root supplies the initial distribution. For a region $C$ with parent region $R_{\mathrm{par}}$ and separator $S=C\cap R_{\mathrm{par}}$, the running intersection property makes $S$ the only interface with the processed regions. Writing $u$ for the coordinates in $C\setminus S$, define the conditional
+\[
+\kappa(u\mid s)=
+\begin{cases}
+\psi_C(s,u)/\psi_S(s),&\psi_S(s)>0,\\
+\kappa_0(u\mid s),&\psi_S(s)=0,
+\end{cases}
+\]
+where $\kappa_0$ is any normalized non-negative array, and extend the joint by $\psi_{\mathrm{new}}(s,u,\mathbf r)=\psi(s,\mathbf r)\kappa(u\mid s)$. When $\psi_S(s)>0$, local consistency gives $\sum_u\psi_C(s,u)=\psi_S(s)$, so $\kappa$ is normalized and reproduces the prescribed conditional of $C$. When $\psi_S(s)=0$, non-negativity forces $\psi_C(s,u)=0$ for every $u$, so the arbitrary $\kappa_0$ changes no required marginal and the undefined quotient is avoided. Summing over the old coordinates $\mathbf r$ gives $\sum_{\mathbf r}\psi_{\mathrm{new}}=\psi_S(s)\kappa(u\mid s)=\psi_C(s,u)$, so the marginal on $C$ is preserved while earlier marginals are unchanged, and non-negativity and normalization are maintained. After all regions are processed, the induction gives a joint distribution with the prescribed maximal-region marginals, hence $\mathcal{P}_{\mathrm{loc}}\subseteq\mathcal{M}$. The reverse inclusion holds because the marginals of any joint distribution are non-negative, normalized, and consistent, so $\mathcal{P}_{\mathrm{loc}}=\mathcal{M}$.
+\hfill$\square$
+
+The running-intersection property also gives pathwise propagation for a shared subregion. If two maximal regions contain $R$, then every attribute of $R$ belongs to all regions on the unique path between them. Each tree separator on that path therefore contains $R$, and marginal consistency on consecutive separators implies equality of the $R$-marginals at the endpoints. This argument does not require a separator to equal $R$ itself. In the fully saturated pairwise formulation of Lemma~2, the same conclusion follows directly from the overlap on the intersection of any two chosen maximal regions.
+
+
+\textbf{Cyclic non-realizability counterexample.}
+\label{prop:cyclic-nonrealizable}
+For a region structure that does not satisfy the running intersection property, the local polytope may be strictly larger than the global marginal polytope, $\mathcal{P}_{\mathrm{loc}}\supsetneq\mathcal{M}$, and the triangular binary workload below gives an explicit counterexample. A collection of tables is globally realizable if and only if the realizability linear program on the joint domain is feasible. For the triangular cycle on three binary variables, encode each coordinate by $y_i=(-1)^{x_i}$ and write the joint in the Walsh basis,
+\[
+\pi(x)=\frac18\Big(1+\sum_{i=1}^3\theta_i y_i+\sum_{i<j}\theta_{ij}y_i y_j+c\,y_1y_2y_3\Big),
+\]
+where the one-way coefficients $\theta_i=E[y_i]$ and the pairwise coefficients $\theta_{ij}=E[y_i y_j]$ are fixed by the six given marginals, and the third-order coefficient $c=E[y_1y_2y_3]$ is the single free parameter. Setting $a(x)=\frac18\big(1+\sum_i\theta_i y_i+\sum_{i<j}\theta_{ij}y_i y_j\big)$ and $s(x)=\frac18(-1)^{x_1+x_2+x_3}$, each cell is $\pi(x)=a(x)+s(x)c$. Non-negativity requires $c\geq -a/s$ on cells with $s>0$ and $c\leq -a/s$ on cells with $s<0$. Aggregating the four cells of each sign gives $c_{\min}=\max_{s>0}(-a/s)$ and $c_{\max}=\min_{s<0}(-a/s)$, and global realizability is equivalent to $c_{\min}\leq c_{\max}$, one value of $c$ making all eight cells non-negative.
+
+
+\textit{Proof.} On the triangular cycle, take each one-way marginal to be $0.5$ and every two-way table to be perfectly anti-correlated ($\pi(01)=\pi(10)=0.5$). This collection is non-negative, locally consistent, and normalized. Here every $\theta_i=0$, the pairwise coefficients satisfy $\theta_{12}=\theta_{13}=\theta_{23}=-1$, and the cell-wise bounds aggregate to $c_{\min}=2$ and $c_{\max}=-2$, so the interval is empty and the realizability program is infeasible. Hence $\mathcal{P}_{\mathrm{loc}}\neq\mathcal{M}$.
+\hfill$\square$
+
+
+Because the exact face characterization of $\mathcal{M}$ and the joint-domain variable vector both grow exponentially with the number of attributes, FT-JMP solves the $\mathcal{P}_{\mathrm{loc}}$ projection and does not attach an automatic global realizability certificate on cyclic workloads. The feasibility program above can add an instance-level check when the joint domain is small enough to materialize.
+
+\subsubsection{Additional tables}
+\label{sec:s9tab}
+
+Table~\ref{tab:corollary} checks the numerical corollary above. Table~\ref{tab:rmc_compare} sets the contribution against the RMC formulation on the four axes of Section~\ref{sec:related} of the main text. Table~\ref{tab:environment} records the two hosts and the verifier convention on each. Table~\ref{tab:stopping} compares the four stopping rules on the six scenarios. Table~\ref{tab:r0} gives the dual radius $R_0$, the measured dual radius, and the iteration budget at tolerance one. Table~\ref{tab:negative} reports the negative-cell fraction and negative mass of the original IVW on the real transcripts. Table~\ref{tab:methods} summarizes the four-method benchmark.
+
+\begin{table}[htbp]
+\centering
+\caption{Verification of the numerical output bound: measured distance and the tighter and loose bounds. The certificate radius $B$ is zero on four scenarios, where the three values coincide.}
+\label{tab:corollary}
+\small
+\setlength{\tabcolsep}{4pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lcccc}
+\toprule
+Scenario & Certificate $B$ & Measured distance & Tighter bound & Loose bound \\
+\midrule
+S1 equal & $0$ & $25.50$ & $25.50$ & $25.50$ \\
+S2 unequal & $0$ & $18.98$ & $18.98$ & $18.98$ \\
+S3 disconnected & $0$ & $20.09$ & $20.09$ & $20.09$ \\
+S4 negative & $3.30\!\times\!10^{-7}$ & $54.79$ & $70.02$ & $76.01$ \\
+S5 cyclic & $0$ & $34.88$ & $34.88$ & $34.88$ \\
+S6 DP-noise & $1.18\!\times\!10^{-7}$ & $56.81$ & $61.26$ & $63.19$ \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Concrete differences between RMC and FT-JMP. The RMC column reports facts stated in the cited reference and does not assert internal implementation details.}
+\label{tab:rmc_compare}
+\small
+\begin{tabularx}{\textwidth}{lXX}
+\toprule
+Dimension & RMC (CONVEX-GBP) & FT-JMP \\
+\midrule
+Objective & convex optimization over the local polytope & fixed-total Euclidean projection objective on the same local-polytope feasible set \\
+Solver & CONVEX-GBP message passing & matrix-free restarted dual APG \\
+Input & DP query answering over the measurements & released IVW transcript (q, T) only, no raw data or re-measurement \\
+Scale handling & message passing on the region graph & matrix-free operator access, no full-rank assumption \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The hardware rows do not imply one common solver protocol. The six-size scaling table uses Host A at rel=$10^{-7}$. The tight-tolerance $K=1024$ KKT/reference record uses rel=$10^{-9}$, $3{,}550$ iterations, and $3{,}358.43$ solve seconds. The archived seven-size distance-bound diagnostic batch uses rel=$10^{-7}$, and its certificate-only $K=1660$ record has $3{,}700$ iterations and $7{,}997.29$ solve seconds. That time is distinct from the initial dirty-worktree end-to-end audit, whose selected solve time is $7{,}997.97$ s and which additionally ran state saving, KKT verification, and release checks. The $K=64$--$1024$ segment-field rerun is another single-thread batch in a Python 3.12 environment, with $2{,}450$ iterations at $K=768$ and $2{,}800$ at $K=1024$. The clean-checkout $K=1660$ end-to-end rerun was executed on Host B. These are separate single-run batches and should not be treated as repeated measurements of one timing curve.
+
+RMC is also privacy-preserving post-processing once its noisy measurements are fixed. The input distinction in the table is therefore the frozen IVW table transcript used by FT-JMP versus the original measurement vector used by the RMC inference procedure, not post-processing versus in-mechanism computation. For $T>0$, the feasible-set equivalence lemma in the main text identifies the normalized feasible sets, and the FT-JMP objective can be represented within the same local-polytope model.
+
+\begin{table}[htbp]
+\centering
+\caption{The two execution environments and their measurement conventions.}
+\label{tab:environment}
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\textwidth}{lXX}
+\toprule
+ & Host A (small host) & Host B (stable server) \\
+\midrule
+Machine & Intel i7-11800H & ubuntu-super, 48 cores, 125 GB RAM \\
+Operating system & Windows 10 & Linux (Ubuntu) \\
+Python & 3.12 & 3.10 \\
+Recorded compute-thread field & 1 & 4 in the archived environment record; the two state-saving $K=1660$ M5 audits separately use one solver compute thread \\
+Scaling/distance-bound diagnostic tolerance & rel=$10^{-7}$ & rel=$10^{-7}$ for the \path{t3plus_loans.py} JSON batch \\
+KKT acceptance threshold & not run & rel=$10^{-9}$, K=768 at $10^{-10}$ \\
+Verification and release memory boundary & process peak through distance-bound evaluation & KKT/reference and $K=1660$ end-to-end runs include residual verification; the two end-to-end audits also include release checks. The distance-bound diagnostic table reports process peak through its in-process evaluation stage and does not imply release-gate acceptance \\
+Timing tool & process wall clock & process wall clock \\
+Memory tool & peak working set & ru\_maxrss peak \\
+Baseline subtracted & no & no \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Stopping rule comparison on the six scenarios. Iterations are identical across all six scenarios for each rule. The final distance is the largest distance to the independent QP reference over the scenarios. The four rules judge different quantities. The production rule compares the primal movement with $\mathrm{rel}\cdot\mathrm{scale}$, where $\mathrm{scale}=\max_C\|\bm{\mu}_C\|_\infty+1$, and checks entrywise feasibility against $\mathrm{rel}\cdot\mathrm{scale}$. The KKT rule compares the six normalized residuals with rel. The certificate rule compares $\mathcal C(\bm\eta)$ with a target distance. That target is $\mathrm{rel}$ times $1+\max_C\|\mathbf z_{C}^{\mathrm{ref}}\|_\infty$, the scale of the reference solution, so this row answers how fast the certificate reaches a prescribed distance and is not a deployable rule. A deployable version replaces the target by $\mathrm{rel}\max\{1,\|\mathbf z_{\bm\eta}\|_2\}$, which needs no reference solution. The gap rule compares the primal gap itself, not its square root, with $\mathrm{rel}\cdot\mathrm{scale}^2$. A shared numerical value of rel therefore does not imply a shared accuracy level. The largest constraint residual over the scenarios is also reported. The production movement rule stores its first reference at iteration $50$ and first tests at iteration $100$; the KKT, certificate, and gap rules stop at iteration $50$ with similar final accuracy on these small scenarios.}
+\label{tab:stopping}
+\small
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lcccc}
+\toprule
+Stopping rule & Iterations & Mean time (s) & Final distance & Constraint residual \\
+\midrule
+pmove + feasibility (production) & $100$ & $0.0334$ & $4.06\times10^{-11}$ & $4.44\times10^{-16}$ \\
+Six KKT residuals & $50$ & $0.0172$ & $4.06\times10^{-11}$ & $4.44\times10^{-16}$ \\
+Base distance certificate & $50$ & $0.0175$ & $4.06\times10^{-11}$ & $4.44\times10^{-16}$ \\
+Repair + primal-dual gap & $50$ & $0.0172$ & $4.06\times10^{-11}$ & $4.44\times10^{-16}$ \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Published-data complementarity-based dual bound $R_0=N_{\max}\|z^\circ-z_0\|_2^2/(4T)$, the measured dual radius, and the iteration budget $J$ at $\varepsilon_{\mathrm{opt}}=1$. The measured radius is taken from the explicit QP reference solution on the small instance. $R_0$ is valid when it is at least the measured radius, including the scenarios whose measured radius is zero. The budget is $J=\lceil 4R_0^2/\varepsilon_{\mathrm{opt}}^2\rceil$ computed from the unrounded $R_0$.}
+\label{tab:r0}
+\small
+\begin{tabular}{lcccc}
+\toprule
+Scenario & $R_0$ & Measured $\|\eta^\star\|_2$ & $R_0$ valid & Budget $J$ for $\mathrm{dist}\leq1$ \\
+\midrule
+S1 equal & $9.76$ & $0$ & yes & $381$ \\
+S2 unequal & $10.80$ & $0$ & yes & $467$ \\
+S3 disconnected & $4.04$ & $0$ & yes & $66$ \\
+S4 negative & $86.67$ & $36.96$ & yes & $30{,}049$ \\
+S5 cyclic & $18.25$ & $0$ & yes & $1{,}333$ \\
+S6 DP-noise & $59.02$ & $15.76$ & yes & $13{,}936$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Negative-cell fraction and negative mass divided by $T$. The table excludes zero-total cases, which do not occur on these real transcripts.}
+\label{tab:negative}
+\small
+\begin{tabular}{lccc}
+\toprule
+Dataset, $\varepsilon$ (0.1/1/4) & Negative-cell fraction & Negative mass/$T$ \\
+\midrule
+NLTCS & $0.103/0.011/0.0002$ & $0.462/0.0035/\approx 0$ \\
+Salary & $0.676/0.498/0.481$ & $8.38/8.89/3.18$ \\
+Titanic & $0.447/0.414/0.371$ & $69.74/14.48/6.56$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Same-hardware behavior of the four methods on four graph structures and three attribute sizes ($n_{attr}=4,6,8$). Each cell reports the iteration range over the three sizes; the $48$ runs are $4$ methods $\times 4$ structures $\times 3$ sizes.}
+\label{tab:methods}
+\small
+\begin{tabularx}{\textwidth}{lXcccc}
+\toprule
+Method & Form & chain & star & cyclic & disconnected \\
+\midrule
+FT-JMP & matrix-free dual APG & $100$ & $100$ & $100$ & $100$ \\
+Clarabel & interior point, explicit sparse matrix & $8$--$9$ & $7$--$9$ & $9$ & $9$--$10$ \\
+OSQP & operator splitting, explicit sparse matrix & $100$--$125$ & $75$ & $100$ & $75$--$100$ \\
+Dykstra & matrix-free, no momentum or restart & $100$ & $100$ & $100$--$150$ & $100$ \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsubsection{Salary reversal by released table}
+\label{sec:salary-reversal}
+
+Table~\ref{tab:salary_by_table} decomposes the Salary $\varepsilon=1$ paired result over the same ten seeds used in the main comparison, rerun at \texttt{rel=$10^{-9}$}. Each row is one maximal released clique, and $L_1$ is normalized by the record count and averaged over seeds. The negative mass is measured on the noisy input $\mathbf q$, while $\rho_C=(N_C/T)\|[\mathbf z_{0,C}]_-\|_\infty$ is the clique-wise affine-projection negative-cell scale used by the radial construction.
+
+\begin{table}[htbp]
+\centering
+\caption{Salary $\varepsilon=1$ per-clique decomposition over ten shared-noise seeds. Positive $\Delta L_1$ means that FT-JMP has larger normalized table error than per-table simplex repair.}
+\label{tab:salary_by_table}
+\resizebox{\textwidth}{!}{\input{salary_reversal_clique_rows.tex}}
+\end{table}
+
+Nine clique means favor simplex repair and six favor FT-JMP, and all fifteen have the same sign for the low-order marginal comparison. Leave-one-clique-out averages remain between $0.00335$ and $0.06046$, so no single clique creates the reversal. The pooled Spearman correlations with normalized negative mass, negative-cell fraction, $\rho_C$, and simplex low-order error are $-0.584$, $-0.661$, $-0.692$, and $-0.673$; clique-mean correlations are similar. These descriptive diagnostics do not support a monotone negative-violation explanation or isolate overlap coupling as the cause. The global radial mixture has mean $L_1$ $1.866$ because one radius is dominated by the most negative block.
+
+\subsubsection{Additional figures}
+\label{sec:s9fig}
+
+Figure~\ref{fig:paired} shows the per-group paired differences whose summary is main-text Table~\ref{tab:paired}. Figure~\ref{fig:negscatter} shows the paired difference against negative mass. Figure~\ref{fig:tstr} summarizes the TSTR AUC groups of Section~\ref{sec:s52}.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.72\textwidth]{figures/fig_paired_rel1e9.png}
+\caption{Boxplots of the paired $L_1$ differences. Values below the zero line favor FT.}
+\label{fig:paired}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.72\textwidth]{figures/fig_negscatter.png}
+\caption{Scatter of negative mass and the paired difference. A severe violation can still be reversed.}
+\label{fig:negscatter}
+\end{figure}
+
+\subsection{Cross-table query protocol}
+\label{sec:s10}
+
+The Adult-56 query audit uses $48{,}842$ records, eight attributes, $56$ three-way tables, $\varepsilon\in\{0.1,1.0\}$, and seeds $1001$--$1010$. IVW, per-table simplex repair, and FT-JMP are paired on each noisy transcript. The release audit applies the feasible-segment mixture to the affine-reconstructed candidate and records feasibility, overlap, displacement, marginal $L_1$ change, repair time, and conditional TV.
+
+One- and two-way rollups are mean $L_1$ errors against clean full-data counts after marginalization and division by record count. Path divergence is the largest normalized disagreement among derivations of the same query from tables containing its attributes. Conditional error is a half-$L_1$ discrepancy on conditional vectors. A parent is eligible when its true count is at least $20$; the common denominator support requires all compared denominator vectors to exceed $10^{-8}$ and covers $97.68\%$--$99.81\%$ of eligible true parent mass. Invalid-parent mass is the true-parent-mass-weighted share of eligible cells with non-positive denominators. Negative numerators are not invalid denominators. For simplex and release-mixed FT-JMP, the reported conditional quantity is TV; for the finite FT-JMP solver candidate, which may contain small negative cells, it is the half-$L_1$ discrepancy computed on signed conditional vectors rather than TV.
+
+The finite-precision release step clips residual negative entries, restores table totals, reapplies affine overlap projection, and accepts a final clip only below $10^{-8}$. Its largest input clip mass is $6.78\times10^{-21}$ and largest reconciliation displacement is $1.11\times10^{-10}$, mainly from total restoration. The saved Adult arrays have no negative cells. The separate $K=1660$ audit reports its own release feasibility and displacement fields.
+
+Inference uses ten seed-level paired differences, percentile bootstrap with $5000$ resamples and generator seed $0$, and per-seed win counts. Cells are not resampled independently. These intervals are exploratory and are not adjusted for multiple query families. Path agreement is a constraint check, not predictive accuracy; rollup and conditional errors are descriptive reconstruction measures, not generalization estimates. Drivers and per-seed outputs are archived under \path{audit/}.
+
+\subsection{Benchmark of accelerated and unaccelerated iterations}
+\label{sec:s11}
+
+The benchmark compares restarted dual APG with the same unit-step operator after momentum and restart are disabled, which is the zero-initialized two-set Dykstra specialization. It uses one cached Loans transcript at $\varepsilon=1$ and seed $1001$, with movement tolerance $10^{-9}$, KKT check every $50$ iterations, independent acceptance threshold $10^{-7}$, $20{,}000$ iteration cap, and $7{,}200$-second wall cap. Both methods call the same matrix-free distance-bound evaluation routine on the returned $(\mathbf z,\eta)$ pair. A cap-reached terminal point is still evaluated, but its radius is not KKT acceptance. KKT acceptance is assigned by the independent verifier when the maximum normalized residual is at most $10^{-7}$; the production solver's normal exit additionally requires its movement and entrywise-feasibility stopping test.
+
+A distance certificate and KKT acceptance are different quantities, and time-cap rows do not pass KKT acceptance. Restarted APG passes at all six sizes. The unaccelerated method passes at $K=64,128,256$ and reaches the wall cap at $K=512,768,1024$, with residuals $6.84\times10^{-7}$, $3.56\times10^{-6}$, and $1.70\times10^{-5}$. Common-bound times are first 50-iteration checkpoint crossings rather than interpolated times; Table~\ref{tab:dykstra} reports terminal times. At $K=256$, the first checkpoint with normalized $\mathcal C\le10^{-3}$ is $116.6$ s with acceleration and $2{,}506.5$ s without acceleration. At $K=512$, acceleration crosses $10^{-3}$ at $490.7$ s, while the unaccelerated run does not cross $10^{-2}$ within two hours. These are single-transcript, single-host observations for the stated initialization, step size, dataset, budget, seed, and cap. JSON traces reproduce the terminal status fields in the repository.
+
+\begin{table}[htbp]
+\centering
+\caption{Accelerated and unaccelerated iterations on the same Loans transcript ($\varepsilon=1$, seed $1001$). KKT is the maximum normalized residual of the independent verifier, with acceptance threshold $10^{-7}$. $C/\max(1,\|\mathbf z\|)$ is the normalized after-the-fact distance bound, a conservative upper bound rather than an acceptance residual. Time-cap rows report terminal values at the two-hour limit and do not pass KKT acceptance.}
+\label{tab:dykstra}
+\footnotesize
+\setlength{\tabcolsep}{3.2pt}
+\begin{tabular}{rlrrrrl}
+\toprule
+$K$ & Method & Iters & Time (s) & KKT residual & $C/\max(1,\|\mathbf z\|)$ & Exit \\
+\midrule
+64 & Restarted APG & 250 & 13.0 & $1.37\!\times\!10^{-14}$ & $8.81\!\times\!10^{-7}$ & KKT pass \\
+64 & Unaccelerated & 1150 & 57.7 & $8.54\!\times\!10^{-11}$ & $8.17\!\times\!10^{-5}$ & KKT pass \\
+128 & Restarted APG & 300 & 33.4 & $5.95\!\times\!10^{-13}$ & $1.52\!\times\!10^{-5}$ & KKT pass \\
+128 & Unaccelerated & 2650 & 283.6 & $1.02\!\times\!10^{-10}$ & $2.05\!\times\!10^{-4}$ & KKT pass \\
+256 & Restarted APG & 750 & 175.2 & $9.28\!\times\!10^{-13}$ & $2.37\!\times\!10^{-5}$ & KKT pass \\
+256 & Unaccelerated & 17050 & 3849.5 & $8.32\!\times\!10^{-11}$ & $1.72\!\times\!10^{-4}$ & KKT pass \\
+512 & Restarted APG & 1200 & 619.5 & $3.76\!\times\!10^{-12}$ & $7.22\!\times\!10^{-5}$ & KKT pass \\
+512 & Unaccelerated & 14250 & 7204.8 & $6.84\!\times\!10^{-7}$ & $2.47\!\times\!10^{-2}$ & Time cap \\
+768 & Restarted APG & 3050 & 2661.3 & $2.85\!\times\!10^{-12}$ & $1.00\!\times\!10^{-4}$ & KKT pass \\
+768 & Unaccelerated & 8750 & 7222.9 & $3.56\!\times\!10^{-6}$ & $9.09\!\times\!10^{-2}$ & Time cap \\
+1024 & Restarted APG & 3500 & 4556.0 & $2.08\!\times\!10^{-12}$ & $1.09\!\times\!10^{-4}$ & KKT pass \\
+1024 & Unaccelerated & 5750 & 7217.9 & $1.70\!\times\!10^{-5}$ & $2.69\!\times\!10^{-1}$ & Time cap \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Momentum-restart decomposition.}
+\label{sec:s11-r7}
+
+The six-size benchmark changes momentum and restart together. The targeted restart-ablation comparison therefore separates three recursions at $K=128,256,512$ on the same seed-1001 transcript. Dykstra uses neither momentum nor restart. FISTA uses the FISTA momentum recurrence without adaptive restart. Restarted FISTA uses momentum and resets $t_k=1$ when the adaptive directional criterion fires. All three use zero initialization, unit step size, checkpoint period $50$, movement tolerance $10^{-9}$, KKT threshold $10^{-7}$, iteration cap $20{,}000$, and wall cap $7{,}200$ s.
+
+\begin{table}[htbp]
+\centering
+\caption{Targeted restart decomposition on one Loans transcript ($\varepsilon=1$, seed $1001$). The threshold time is the first 50-iteration checkpoint with normalized distance bound at most $10^{-3}$. NC means that this threshold was not crossed before termination. Dykstra rows are the archived benchmark runs. FISTA and restarted-FISTA rows are the instrumented ablation reruns. Wall times from different execution dates are not combined into cross-date speed ratios.}
+\label{tab:restart_ablation_r7}
+\footnotesize
+\setlength{\tabcolsep}{4.2pt}
+\begin{tabular}{rlrrrrrrl}
+\toprule
+$K$ & Method & Iters & Restarts & Wall (s) & $t_{10^{-3}}$ (s) & Final KKT & Final bound & Exit \\
+\midrule
+128 & Dykstra & 2,650 & 0 & 283.6 & 176.3 & $1.02\times10^{-10}$ & $2.05\times10^{-4}$ & KKT pass \\
+128 & FISTA & 1,400 & 0 & 112.9 & 48.2 & $8.72\times10^{-12}$ & $5.14\times10^{-5}$ & KKT pass \\
+128 & Restarted FISTA & 300 & 5 & 24.4 & 16.4 & $5.95\times10^{-13}$ & $1.52\times10^{-5}$ & KKT pass \\
+256 & Dykstra & 17,050 & 0 & 3,849.5 & 2,506.5 & $8.32\times10^{-11}$ & $1.72\times10^{-4}$ & KKT pass \\
+256 & FISTA & 4,050 & 0 & 718.5 & 247.1 & $9.88\times10^{-12}$ & $1.12\times10^{-4}$ & KKT pass \\
+256 & Restarted FISTA & 750 & 5 & 128.9 & 85.7 & $9.28\times10^{-13}$ & $2.37\times10^{-5}$ & KKT pass \\
+512 & Dykstra & 14,250 & 0 & 7,204.8 & NC & $6.84\times10^{-7}$ & $2.47\times10^{-2}$ & Time cap \\
+512 & FISTA & 12,950 & 0 & 5,224.5 & 2,088.1 & $5.75\times10^{-11}$ & $2.15\times10^{-4}$ & KKT pass \\
+512 & Restarted FISTA & 1,200 & 6 & 483.9 & 383.3 & $3.76\times10^{-12}$ & $7.22\times10^{-5}$ & KKT pass \\
+\bottomrule
+\end{tabular}
+
+\vspace{3pt}
+{\footnotesize The archived $K=512$ Dykstra run first crosses the looser $10^{-1}$ certificate level at $1{,}112.2$ s but reaches the wall cap with failed KKT acceptance and normalized bound $2.47\times10^{-2}$.}
+\end{table}
+
+Within the same instrumented ablation execution, restart reduces terminal FISTA iteration counts by approximate factors of $4.7$, $5.4$, and $10.8$, and reduces first-$10^{-3}$ certificate times by approximate factors of $2.9$, $2.9$, and $5.4$. These are descriptive single-transcript observations without multi-seed confidence intervals and do not show that the adaptive rule is optimal among fixed or scheduled restart rules.
+
+Restarted-FISTA iteration counts and residuals reproduce the archived runs, while wall times differ across execution dates because host load and checkpoint timing differ. Cross-date speed ratios should therefore use either the archived paired benchmark or the same-date FISTA/restarted-FISTA pair. The convergence theorem concerns arbitrary restart schedules and does not establish that this adaptive criterion minimizes segment lengths or improves the worst-case radius bound. Drivers, summaries, and per-run JSON records are archived under \path{audit/}.
+
+
+\subsection{Additional experimental tables and figures}
+\label{sec:s-r21-moved-exhibits}
+
+\begin{table}[htbp]
+\centering
+\caption{Distance certificate at the trajectory checkpoints. The ratio is the certificate bound $\mathcal C$ divided by the Euclidean distance to the Clarabel reference solution. SCS is used only to estimate the reference spread $\varepsilon_{\mathrm{QP}}$, not as a second denominator. The two ratio entries are taken at iteration $1$ and at the last checkpoint whose nonnegativity violation $\rho_{\boldsymbol\eta}$ of the certificate exceeds $10^{-12}$. That checkpoint is iteration $20$ for every row except the infeasible variant of S4, where it is iteration $50$. On the four already feasible canonical inputs $\rho_{\boldsymbol\eta}$ is zero at every checkpoint and no such checkpoint exists, so the entry is n/a. Where the reference distance is at or below $10^{-12}$ the ratio is undefined and is also reported as n/a. At later checkpoints $\rho_{\boldsymbol\eta}$ sits at the floating-point floor and the ratio is not reported. The last two columns are the distance and bound at the final checkpoint and are not in the same row as the ratio entries. Full per-checkpoint logs are in the repository JSON. The infeasible variant drives one cell to $-0.30T$ while preserving the table total.}
+\label{tab:cert_trajectory}
+\small
+\setlength{\tabcolsep}{4pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lcccccccc}
+\toprule
+\multicolumn{3}{c}{} & \multicolumn{2}{c}{Ratio canonical} & \multicolumn{2}{c}{Ratio infeasible} & \multicolumn{2}{c}{Final} \\
+\cmidrule(lr){4-5}\cmidrule(lr){6-7}\cmidrule(lr){8-9}
+Scenario & $\varepsilon_{\mathrm{QP}}$ & Ref. agreement & it=1 & last $\rho_{\boldsymbol\eta}>10^{-12}$ & it=1 & last $\rho_{\boldsymbol\eta}>10^{-12}$ & dist & bound \\
+\midrule
+S1 equal & $7.0\!\times\!10^{-10}$ & within $\varepsilon_{\mathrm{QP}}$ & n/a & n/a & $2.43$ & $8.96\!\times\!10^{5}$ & $9.27\!\times\!10^{-13}$ & $3.32\!\times\!10^{-7}$ \\
+S2 unequal & $1.1\!\times\!10^{-10}$ & within $\varepsilon_{\mathrm{QP}}$ & n/a & n/a & $4.36$ & $1.82\!\times\!10^{5}$ & $1.08\!\times\!10^{-10}$ & $6.55\!\times\!10^{-7}$ \\
+S3 disconnected & $7.6\!\times\!10^{-13}$ & within $\varepsilon_{\mathrm{QP}}$ & n/a & n/a & $2.50$ & $3.72\!\times\!10^{5}$ & $6.66\!\times\!10^{-13}$ & $0$ \\
+S4 negative & $3.8\!\times\!10^{-11}$ & within $\varepsilon_{\mathrm{QP}}$ & $2.25$ & $2.98\!\times\!10^{4}$ & $2.06$ & $2.90\!\times\!10^{4}$ & $1.99\!\times\!10^{-11}$ & $2.35\!\times\!10^{-7}$ \\
+S5 cyclic & $7.0\!\times\!10^{-11}$ & within $\varepsilon_{\mathrm{QP}}$ & n/a & n/a & $2.71$ & $1.31\!\times\!10^{6}$ & $6.81\!\times\!10^{-12}$ & $4.51\!\times\!10^{-7}$ \\
+S6 DP-noise & $5.1\!\times\!10^{-12}$ & within $\varepsilon_{\mathrm{QP}}$ & $4.70$ & $2.83\!\times\!10^{5}$ & $3.61$ & $2.83\!\times\!10^{5}$ & $5.08\!\times\!10^{-12}$ & $4.69\!\times\!10^{-7}$ \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Cross-table query error on Adult-56, ten-seed averages. Rollup error is $L_1/n$ averaged over queries of the same order. Path divergence is the largest $L_1$ difference between two derivations of the same marginal from released tables that contain its attributes, also divided by $n$. The conditional discrepancy is the half-$L_1$ distance to the true conditional on the common support. It is TV for simplex. The FT-JMP solver output can contain negative cells, so its column is a normalized half-$L_1$ discrepancy computed on signed conditional vectors; Table~\ref{tab:release_repair} reports the TV after release mixing. IVW is also a signed normalized vector rather than a probability distribution. The invalid-parent mass is the per-method average of the true-parent-mass-weighted share of eligible parent cells whose conditioning denominator is non-positive.}
+\label{tab:query}
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lccc}
+\toprule
+& IVW & Simplex & FT-JMP \\
+\midrule
+\multicolumn{4}{l}{$\varepsilon=0.1$} \\
+One-way rollup error & 0.06602 & 0.10096 & 0.08047 \\
+Two-way rollup error & 0.27657 & 0.20751 & 0.18482 \\
+One-way path divergence & $2.61\!\times\!10^{-15}$ & 0.33349 & $1.28\!\times\!10^{-15}$ \\
+Two-way path divergence & $2.51\!\times\!10^{-15}$ & 0.40739 & $8.73\!\times\!10^{-16}$ \\
+Conditional discrepancy & 0.17052 & 0.06480 & 0.05364 \\
+Invalid-parent mass share & 0.01280 & 0.01302 & 0.00150 \\
+\midrule
+\multicolumn{4}{l}{$\varepsilon=1.0$} \\
+One-way rollup error & 0.00875 & 0.01990 & 0.01212 \\
+Two-way rollup error & 0.04419 & 0.04089 & 0.02813 \\
+One-way path divergence & $2.69\!\times\!10^{-15}$ & 0.06188 & $1.35\!\times\!10^{-15}$ \\
+Two-way path divergence & $2.92\!\times\!10^{-15}$ & 0.08196 & $9.36\!\times\!10^{-16}$ \\
+Conditional discrepancy & 0.03218 & 0.01759 & 0.01528 \\
+Invalid-parent mass share & 0.00201 & 0.00152 & $3.27\!\times\!10^{-5}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Release-ready audit. Adult rows summarize the corrected clip-total-overlap serialization over seeds $1001$--$1010$; Loans rows are the earlier mix-only single seed-$1001$ runs at $\varepsilon=1$. The post-correction violation is $\max(0,-\min z_{\mathrm{release}})$. Overlap values are the benchmark marginal $L_1/n$ diagnostic; the released-count gate score uses $s_T$ and differs only by the recorded $n/s_T$ scale. Adult overlap and repair time include total restoration and affine reprojection. Relative displacement is $\|z_{\mathrm{release}}-z_A\|_2/\max(1,\|z_A\|_2)$. The $L_1$ change is release error minus solver-output error against the clean tables. Adult conditional values are the solver half-$L_1$ discrepancy computed on signed conditional vectors and the release TV on the common Table~\ref{tab:query} support.}
+\label{tab:release_repair}
+\small
+\setlength{\tabcolsep}{4pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{llrrrrrrcc}
+\toprule
+Dataset & Setting & Runs & Worst min before & Max post violation & Max overlap $L_1/n$ & Max rel. displacement & Mean $L_1$ change & Max repair (s) & Conditional before $\to$ after \\
+\midrule
+Adult-56 & $\varepsilon=0.1$ & 10 & $-5.02\!\times\!10^{-5}$ & $0$ & $2.44\!\times\!10^{-15}$ & $1.49\!\times\!10^{-6}$ & $+1.93\!\times\!10^{-7}$ & $2.33\!\times\!10^{-2}$ & $0.05364\to0.05360$ \\
+Adult-56 & $\varepsilon=1.0$ & 10 & $-1.43\!\times\!10^{-5}$ & $0$ & $1.76\!\times\!10^{-15}$ & $3.33\!\times\!10^{-7}$ & $+4.48\!\times\!10^{-8}$ & $2.49\!\times\!10^{-2}$ & $0.01528\to0.01528$ \\
+Loans & $K=64$ & 1 & $-2.48\!\times\!10^{-5}$ & $0$ & $1.86\!\times\!10^{-15}$ & $5.39\!\times\!10^{-8}$ & $+4.18\!\times\!10^{-8}$ & $5.21\!\times\!10^{-4}$ & n/a \\
+Loans & $K=128$ & 1 & $-1.45\!\times\!10^{-6}$ & $0$ & $7.69\!\times\!10^{-15}$ & $1.12\!\times\!10^{-8}$ & $+9.21\!\times\!10^{-9}$ & $1.07\!\times\!10^{-3}$ & n/a \\
+Loans & $K=256$ & 1 & $-8.87\!\times\!10^{-6}$ & $0$ & $1.12\!\times\!10^{-14}$ & $1.04\!\times\!10^{-7}$ & $+8.43\!\times\!10^{-8}$ & $5.50\!\times\!10^{-3}$ & n/a \\
+Loans & $K=512$ & 1 & $-1.92\!\times\!10^{-5}$ & $0$ & $5.70\!\times\!10^{-15}$ & $5.20\!\times\!10^{-7}$ & $+4.46\!\times\!10^{-7}$ & $1.43\!\times\!10^{-2}$ & n/a \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+Across the Adult runs, release mixing reduces the invalid release-parent mass to zero. The common conditional support remains determined by the intersection with the IVW and simplex masks. Its coverage is $97.68\%$--$98.59\%$ at $\varepsilon=0.1$, $99.70\%$--$99.81\%$ at $\varepsilon=1.0$, and $97.68\%$--$99.81\%$ across both budgets. The marginal mean $L_1$ change is positive in all $20$ Adult runs and all four Loans runs, so the audit supports feasibility restoration with small measured perturbation, not an accuracy improvement. The 2026-12-20 $K=64$--$1024$ certificate rerun recomputes the negative-entry measure and analytic segment displacement, but it does not repeat the separate overlap, release-utility, and conditional-query audits. The full $K=1660$ release checks are the two end-to-end audits below.
+
+\paragraph{State-saving end-to-end release audit at $K=1660$}
+The initial dirty-worktree end-to-end audit regenerates the Loans transcript and saves enough separate solver state to reconstruct the primal and multiplier arrays. It uses $K=1660$, $\varepsilon=1$, seed $1001$, solver relative tolerance $10^{-7}$, and one compute thread. Table~\ref{tab:m5_audit} summarizes its committed JSON, and Table~\ref{tab:loans_segment} compares its segment quantities with the clean-checkout rerun. The six normalized KKT residuals are total equality $1.04\times10^{-15}$, overlap $1.25\times10^{-14}$, nonnegativity $1.82\times10^{-9}$, dual feasibility $0$, complementarity $1.20\times10^{-9}$, and stationarity $1.69\times10^{-15}$; the maximum is below the $10^{-7}$ pass threshold.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Initial dirty-worktree state-saving end-to-end release audit at Loans $K=1660$ (archive label M5). This run is separate from both the certificate-only diagnostic row and the later clean-checkout rerun, and it does not overwrite either row.}
+\label{tab:m5_audit}
+\begin{tabular}{lr}
+\toprule
+Metric & Value \\
+\midrule
+Records $n$ & $42{,}535$ \\
+Released total $T$ & $42{,}143.657828$ \\
+Tables / cells & $1{,}660$ / $10{,}229{,}870$ \\
+Iterations & $3{,}700$ \\
+Transcript and build time (s) & $38.52$ \\
+Selected solve time (s) & $7{,}997.97$ \\
+Full audit wall time (s) & $8{,}082.14$ \\
+Peak process RSS (MiB) & $971.03$ \\
+Reconstruction $L_2$ residual & $0$ \\
+Maximum normalized KKT residual & $1.824\times10^{-9}$ \\
+$\rho_{\mathrm{seg}}$ & $2.653\times10^{-5}$ \\
+$C_{\mathrm{current}}$ & $1{,}703.10$ \\
+$C_{\mathrm{seg}}$ & $924.99$ \\
+$G_{\mathrm{seg}}$ & $1{,}311.21$ \\
+Affine negative cells & $3{,}483{,}999$ ($34.06\%$) \\
+Worst affine negative value & $-7.641\times10^{-5}$ \\
+Release negative cells & $0$ \\
+Release displacement $L_2$ & $10.4409$ \\
+Release displacement / $T$ & $2.477\times10^{-4}$ \\
+Release displacement / $\|z\|_2$ & $2.623\times10^{-5}$ \\
+Release maximum total error & $4.37\times10^{-11}$ \\
+Release overlap $L_1/n$ & $1.19\times10^{-14}$ \\
+Affine mean normalized $L_1$ utility error & $0.896922$ \\
+Release mean normalized $L_1$ utility error & $0.896937$ \\
+Repair-induced mean $L_1/n$ increase & $1.544\times10^{-5}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The affine output contains a large fraction of strictly negative floating-point entries, but their maximum magnitude is $7.64\times10^{-5}$ at a total mass above $4.2\times10^4$. The fraction therefore indicates widespread near-zero sign violations at solver tolerance, not that $34.06\%$ of cells have materially negative released counts. The release mixture removes all negative cells while retaining absolute total error near $10^{-11}$ and the $L_1/n$ overlap diagnostic near $10^{-14}$. The equal-table mean normalized $L_1$ utility error increases from $0.896922$ to $0.896937$, an increase of $1.544\times10^{-5}$, so this is a feasibility repair rather than evidence of improved query utility. The clean $f8d8d77$ rerun gives the same qualitative result, with mean normalized $L_1$ increasing from $0.896922$ to $0.896940$, an increase of $1.831\times10^{-5}$.
+
+The two $K=1660$ end-to-end audits have distinct source states. The first was a pre-fix working-tree run with uncommitted audit-driver changes; the second was a clean-checkout rerun with the same Loans input and AIM/GReM transcript protocol. Their solve times were $7{,}997.97$ and $8{,}042.31$ s, full wall times $8{,}082.14$ and $8{,}125.58$ s, peak process RSS $971.03$ and $971.14$ MiB, maximum KKT residuals $1.824\times10^{-9}$ and $2.163\times10^{-9}$, release displacements $10.4409$ and $12.3786$, and affine minima $-7.641\times10^{-5}$ and $-9.060\times10^{-5}$. Segment fields are compared in Table~\ref{tab:loans_segment}. This is same-protocol qualitative reproduction rather than bitwise array identity.
+
+The large negative-cell fraction consists of near-zero floating signs at solver tolerance, and both release calculations report zero negative cells. The scalar release summaries for the two $K=1660$ runs do not retain final serialized arrays, IVW vectors, or a separately measured post-serialization KKT residual. The initial run's separate solver-state pickle supports primal and multiplier reconstruction, but it is not a post-cleanup release certificate. The reported total and overlap values are release-gate fields, and the release gate is distinct from the solver KKT residual. Fresh 90-run release audits therefore regenerate complete runs rather than post-process unavailable final arrays. Commit history, host and software information, transferred-file checksums, login-field sanitization, and large state-pickle handling are recorded in the repository provenance files.
+
+\begin{table}[htbp]
+\centering
+\caption{Loans segment-certificate evaluations. The $K=64$--$1024$ rows are the multi-size distance-bound batch and do not run the separate six-residual KKT verifier or release-utility audit. The two $K=1660$ rows are the initial dirty-worktree end-to-end audit and the clean-checkout \texttt{f8d8d77} rerun. Here $\mathcal C_{\mathrm{cur}}$ denotes the denominator radius, $\mathcal C_{\mathrm{seg}}$ the primary segment bound, $G_{\mathrm{seg}}$ the feasible-gap extension, and $a_\eta$ the segment displacement. For M5, $a_\eta$ is also the reported radial release displacement. The normalized columns use the archived reconstructed-vector norm and are generated by \texttt{audit/summarize\_certificate\_ratios.py}.}
+\label{tab:loans_segment}
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lrrrrrrrr}
+\toprule
+Run & $\rho_{\mathrm{seg}}$ & $\mathcal C_{\mathrm{cur}}$ & $\mathcal C_{\mathrm{seg}}$ & $\mathcal C_{\mathrm{seg}}/\mathcal C_{\mathrm{cur}}$ & $\mathcal C_{\mathrm{seg}}/\|z\|_2$ & $G_{\mathrm{seg}}$ & $a_\eta$ & Max normalized KKT residual \\
+\midrule
+$K=64$ & $5.539\!\times\!10^{-8}$ & $31.419$ & $2.186$ & $0.0696$ & $1.130\!\times\!10^{-5}$ & $3.094$ & $0.0104$ & -- \\
+$K=128$ & $1.141\!\times\!10^{-8}$ & $18.845$ & $1.753$ & $0.0930$ & $6.923\!\times\!10^{-6}$ & $2.480$ & $0.0028$ & -- \\
+$K=256$ & $1.049\!\times\!10^{-7}$ & $77.769$ & $11.251$ & $0.1447$ & $3.307\!\times\!10^{-5}$ & $15.922$ & $0.0353$ & -- \\
+$K=512$ & $5.251\!\times\!10^{-7}$ & $219.978$ & $52.518$ & $0.2387$ & $1.248\!\times\!10^{-4}$ & $74.336$ & $0.2189$ & -- \\
+$K=768$ & $1.390\!\times\!10^{-6}$ & $397.027$ & $130.698$ & $0.3292$ & $2.880\!\times\!10^{-4}$ & $185.019$ & $0.6252$ & -- \\
+$K=1024$ & $5.523\!\times\!10^{-7}$ & $245.490$ & $109.888$ & $0.4476$ & $2.603\!\times\!10^{-4}$ & $155.473$ & $0.2308$ & -- \\
+$K=1660$, initial & $2.653\!\times\!10^{-5}$ & $1703.098$ & $924.991$ & $0.5431$ & $2.324\!\times\!10^{-3}$ & $1311.214$ & $10.4409$ & $1.824\!\times\!10^{-9}$ \\
+$K=1660$, clean & $3.145\!\times\!10^{-5}$ & $1854.423$ & $1007.699$ & $0.5434$ & $2.531\!\times\!10^{-3}$ & $1428.754$ & $12.3786$ & $2.163\!\times\!10^{-9}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Mean $L_1$ error under the independent unified benchmark protocol (ten-seed averages). The Relative $L_1$ reduction is $(\mathrm{Simplex}-\mathrm{FT\!-\!JMP})/\mathrm{Simplex}$ of the ten-seed mean $L_1$. A relative change of $0\%$ means that the two values coincide after rounding to two decimals; the underlying absolute differences on the uniform group are at most $1.1\times10^{-16}$.}
+\label{tab:historical}
+\small
+\begin{tabular}{lcccc}
+\toprule
+Dataset & $\varepsilon$ & FT-JMP & Simplex & Relative $L_1$ reduction \\
+\midrule
+Adult-56 & 0.1 & $0.33265$ & $0.37038$ & $10.19\%$ \\
+Adult-56 & 1 & $0.06149$ & $0.07772$ & $20.88\%$ \\
+Adult-56 & 4 & $0.01999$ & $0.02432$ & $17.81\%$ \\
+Loans-128 & 0.1 & $0.36257$ & $0.38047$ & $4.70\%$ \\
+Loans-128 & 1 & $0.05453$ & $0.07044$ & $22.58\%$ \\
+Loans-128 & 4 & $0.01801$ & $0.02231$ & $19.27\%$ \\
+Uniform synthetic & 0.1 & $0.10650$ & $0.10650$ & $0.00\%$ \\
+Uniform synthetic & 1 & $0.03331$ & $0.03331$ & $0.00\%$ \\
+Uniform synthetic & 4 & $0.01700$ & $0.01700$ & $0.00\%$ \\
+Skewed synthetic & 0.1 & $0.21683$ & $0.23278$ & $6.85\%$ \\
+Skewed synthetic & 1 & $0.05668$ & $0.05756$ & $1.53\%$ \\
+Skewed synthetic & 4 & $0.01639$ & $0.01642$ & $0.19\%$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Same-input timing comparison (medians, in seconds).}
+\label{tab:timing}
+\small
+\begin{tabular}{lcc}
+\toprule
+Structure & Restarted APG & Dykstra \\
+\midrule
+chain & $0.108$ & $0.082$ \\
+star & $0.103$ & $0.095$ \\
+cyclic & $0.130$ & $0.117$ \\
+disconnected & $0.067$ & $0.086$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{First-checkpoint comparison of the denominator-based certificate $\mathcal C$, segment quadratic bound $\mathcal C_{\mathrm{seg}}$, and feasible-gap extension $\mathcal G_{\mathrm{seg}}$. The reference distance is measured to the Clarabel solution. The six perturbed trajectories drive one cell to $-0.30T$ while preserving the table total; S4 and S6 also have negative cells on their canonical DP-generated inputs. Values are rounded independently, and the full 144-checkpoint log is stored as \texttt{segment\_cert\_comparison.csv}.}
+\label{tab:segment_cert}
+\small
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{llccccc}
+\toprule
+Scenario & Input & $\rho_\eta$ & Reference distance & $\mathcal C$ & $\mathcal C_{\mathrm{seg}}$ & $\mathcal G_{\mathrm{seg}}$ \\
+\midrule
+S1 & perturbed & $2.76\times10^{-1}$ & $8.76\times10^{0}$ & $2.13\times10^{1}$ & $1.45\times10^{1}$ & $2.74\times10^{1}$ \\
+S2 & perturbed & $4.80\times10^{-1}$ & $4.30\times10^{0}$ & $1.88\times10^{1}$ & $1.38\times10^{1}$ & $2.77\times10^{1}$ \\
+S3 & perturbed & $3.00\times10^{-1}$ & $8.66\times10^{0}$ & $2.17\times10^{1}$ & $1.38\times10^{1}$ & $2.77\times10^{1}$ \\
+S4 & perturbed & $4.20\times10^{-1}$ & $1.33\times10^{1}$ & $2.73\times10^{1}$ & $1.94\times10^{1}$ & $3.88\times10^{1}$ \\
+S5 & perturbed & $4.87\times10^{-1}$ & $1.09\times10^{1}$ & $2.96\times10^{1}$ & $2.24\times10^{1}$ & $4.41\times10^{1}$ \\
+S6 & perturbed & $3.80\times10^{-1}$ & $7.40\times10^{0}$ & $2.67\times10^{1}$ & $1.84\times10^{1}$ & $3.68\times10^{1}$ \\
+S4 & canonical & $3.34\times10^{-1}$ & $1.04\times10^{1}$ & $2.34\times10^{1}$ & $1.55\times10^{1}$ & $3.09\times10^{1}$ \\
+S6 & canonical & $1.85\times10^{-1}$ & $3.60\times10^{0}$ & $1.69\times10^{1}$ & $9.07\times10^{0}$ & $1.81\times10^{1}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.76\textwidth]{figures/fig9_restart_zoom.png}
+\caption{Restart ablation on scenarios S4 and S6, first one hundred iterations: the un-restarted FISTA overshoot near the positive-part kink and the oscillation-free restarted trajectory.}
+\label{fig:restart_zoom}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.72\textwidth]{figures/fig7_convergence.png}
+\caption{Approx-PGM overlap-consistency trajectory and the FT-JMP arrival point (marginal $L_1/n$ overlap diagnostic, log scale).}
+\label{fig:convergence}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\caption{Detailed complexity scaling on the six Loans sizes (single measurements at $\varepsilon=1$, rel=$10^{-7}$). Peak memory is the solve-stage process RSS. Certificate and end-to-end audit memory values include additional verification or release stages and are reported separately.}
+\label{tab:scaling}
+\small
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{rccccc}
+\toprule
+$K$ & Cells & Iterations & Per-step (s) & Total solve (s) & Peak RSS (MiB) \\
+\midrule
+64 & $5{,}221$ & 150 & $0.0272$ & $4.08$ & $212.37$ \\
+128 & $22{,}753$ & 250 & $0.0562$ & $14.06$ & $211.97$ \\
+256 & $92{,}891$ & 600 & $0.1247$ & $74.84$ & $211.36$ \\
+512 & $386{,}453$ & 1000 & $0.2960$ & $295.96$ & $218.49$ \\
+768 & $1{,}024{,}973$ & 2550 & $0.5273$ & $1{,}344.57$ & $266.42$ \\
+1024 & $2{,}334{,}192$ & 2800 & $0.8827$ & $2{,}471.65$ & $370.56$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Consistency-preserving radial repair}
+\label{sec:radial-repair}
+
+The independent simplex baseline restores non-negativity one table at a time and therefore does not preserve shared overlap constraints. This section evaluates the one-shot uniform-mixing construction already used to obtain a strictly feasible point for the certificate.
+
+For $T>0$, first compute the affine projection $\mathbf z_0=\Pi_{\mathcal A}(\mathbf q)$. Define
+\[
+\rho_0=\max_{C\in W}\frac{N_C}{T}\|[\mathbf z_{0,C}]_-\|_\infty,
+\qquad
+\mathbf z_{\mathrm{rad}}
+=\frac{\mathbf z_0+\rho_0\mathbf z^\circ}{1+\rho_0},
+\]
+where $\mathbf z^\circ_C=(T/N_C)\mathbf 1_{N_C}$. If $\rho_0=0$, then $\mathbf z_{\mathrm{rad}}=\mathbf z_0$. The affine equalities are preserved because both $\mathbf z_0$ and $\mathbf z^\circ$ satisfy them. For each cell, the choice of $\rho_0$ makes the mixed value non-negative, and every table still sums to $T$. Thus the method preserves totals and all represented overlaps without an iterative projection. It uses only the released transcript and adds no privacy loss. It is not the Euclidean projection onto $\mathcal F$, and it is not a line search over arbitrary repair directions.
+
+Let $\mathbf z^\star=\Pi_{\mathcal F}(\mathbf q)$. The projection variational inequality, the Pythagorean identity on the affine space, and $\mathbf z_{\mathrm{rad}}\in\mathcal F$ give
+\[
+\|\mathbf z^\star-\mathbf z_0\|_2
+\le
+\|\mathbf z_{\mathrm{rad}}-\mathbf z_0\|_2
+=
+\frac{\rho_0}{1+\rho_0}\|\mathbf z^\circ-\mathbf z_0\|_2.
+\]
+This is a geometry bound for the specific segment construction and can be loose when the uniform point is far from the released table geometry.
+
+The radial audit covers the same ten seeds for NLTCS, Salary, and Titanic at each budget, Adult-56 at $\varepsilon=0.1,1.0$, Loans-128 at $\varepsilon=0.1$, and one Loans-512 scale check. The overlap statistic is the largest per-run marginal $L_1/n$ discrepancy, not the max-cell KKT residual or the $s_T$-normalized release-gate score. The NewDS radial and paired summaries use rel=$10^{-9}$; Adult and Loans retain rel=$10^{-7}$. Relative to the earlier archive, the largest change in a seed-mean $L_1$ value is $2.21\times10^{-7}$, while affine and joint overlap residuals remain at the $10^{-15}$ scale. Projection displacement is summed squared change from $\mathbf q$, without the factor $1/2$, divided by $n^2$; offline utility instead compares reconstruction with true count tables. Runtime excludes transcript generation and is host-specific. The Adult IVW affine check was not separately timed because the released vector already satisfies the affine equations to the recorded residual.
+
+The reported radial-to-FT squared-objective ratios use the finite-tolerance FT-JMP output rather than the exact projection. Because that output can retain tiny negative cells, these are empirical ratios rather than certified optimal bounds; a feasible release point and dual lower bound would be needed to bracket the exact optimum. At NLTCS $\varepsilon=4$, nine of ten radial objectives are at the $10^{-29}$ numerical floor with $\rho_0=0$ and identical FT-JMP objectives, so they are reported as ties. The single active seed has approximate inverse radial-to-FT ratio $3.41\times10^{-3}$.
+
+The normalized decomposition residual
+\[
+\Delta_{\mathrm{rad}}
+=
+\frac{\|\mathbf z_{\mathrm{rad}}-\mathbf q\|_2^2
+-\|\mathbf z_{\mathrm{FT}}-\mathbf q\|_2^2
+-\|\mathbf z_{\mathrm{rad}}-\mathbf z_{\mathrm{FT}}\|_2^2}{n^2}
+\]
+is non-negative in the stored double-precision runs, with minimum zero after rounding. Because $\mathbf z_{\mathrm{FT}}$ is a finite-tolerance solver output rather than an exact projection, these values are numerical consistency checks rather than an exact-arithmetic certificate.
+
+On the twelve synthetic QP variants, eight have active negative cells and a positive radial denominator. For those eight, the radial-to-Clarabel objective ratio has median $1.6029$, minimum $1.3012$, and maximum $2.9932$. In the inverse direction, $D_\star^2/D_{\mathrm{rad}}^2$ has median $0.6241$, minimum $0.3341$, and maximum $0.7685$. All twelve radial points satisfy the recorded feasibility checks. The maximum equality residual is $2.84\times10^{-14}$, the maximum overlap residual is $2.13\times10^{-14}$, and the maximum negative-cell violation is $1.63\times10^{-15}$. The projection-identity residual is at most $5.98\times10^{-13}$.
+
+The radial runtimes are $0.016$--$0.024$ seconds for the NLTCS/Salary/Titanic workloads, about $0.023$ seconds for Adult-56, $0.054$--$0.055$ seconds for Loans-128, and $0.275$ seconds for the single Loans-512 run. These timings exclude transcript generation and are host-specific. The method is therefore inexpensive, but the uniform target can be far from sparse high-cardinality marginals. The large $\rho_0$ values on Salary, Titanic, Adult, and Loans quantify the resulting mixing. The comparison concerns the tested uniform segment; a direction adapted to sparse tables, a line search along a different feasible segment, or a cheap overlap-aware correction could improve the reported trade-off.
+
+Drivers, per-seed outputs, summaries, plotting scripts, and the earlier mixed-tolerance archive are retained under \path{audit/}. The rel-$10^{-9}$ summary supplies the representative rows in the main-text radial table, and the paired summary recomputes the statistics behind main-text Table~\ref{tab:paired}.
+
+\section{Reproducibility index}
+\subsection{Index of experimental protocols}
+\label{sec:s1}
+
+Table~\ref{tab:index} is the single suite index. The public repository README (\url{https://github.com/qsongcai/ft-jmp}) is the stable reproduction entry and maps each suite name to its driver, output directory, and regeneration command.
+
+\begin{landscape}
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.15}
+\begin{longtable}{@{}p{4.0cm}p{6.4cm}p{5.2cm}p{2.6cm}p{5.8cm}@{}}
+\caption{Index of experimental data, protocols, verification coverage, and reported locations. The verification column distinguishes independent KKT checks (K), distance or segment certificates (D), release gates (R), and other diagnostics. The repository records drivers, output files, seeds, and per-run logs in its audit directory.}
+\label{tab:index}\\
+\toprule
+Suite & Data and size & Budget, seeds, tolerance & Verification (K/D/R/other) & Reported in \\
+\midrule
+\endfirsthead
+\multicolumn{5}{l}{\tablename~\thetable, continued}\\
+\toprule
+Suite & Data and size & Budget, seeds, tolerance & Verification (K/D/R/other) & Reported in \\
+\midrule
+\endhead
+\bottomrule
+\multicolumn{5}{r}{\textit{Continued on next page}}\\
+\endfoot
+\bottomrule
+\endlastfoot
+Same-noise paired comparison & NLTCS, Salary, Titanic, from the locked encoded snapshots ($60+15+40$ three-way tables) & $\varepsilon=0.1,1,4$; $\delta=10^{-9}$; seeds $1001$--$1010$; rel $10^{-9}$ & K: $90/90$; R: separate Table~\ref{tab:newds-release} & Main-text Table~\ref{tab:paired}, main-text Figure~\ref{fig:overlap}, and Supplementary Figure~\ref{fig:paired} \\
+Uniform and skewed controls & Two synthetic groups, $56$ three-way tables each, $10$k records & $\varepsilon=0.1,1,4$; seeds $1001$--$1010$; rel $10^{-7}$ & Other: seed-equality check & Table~\ref{tab:historical}; \path{uniform_seed_check.csv} \\
+Unified independent benchmark & Adult-56, Loans-128, uniform, skewed & $\varepsilon=0.1,1,4$; seeds $1001$--$1010$; rel $10^{-7}$ & Other: unified utility benchmark & Table~\ref{tab:historical} \\
+Loans resource scaling & Loans $K=64$ to $1024$, $5{,}221$ to $2{,}334{,}192$ cells & $\varepsilon=1$, seed $1001$, rel $10^{-7}$ & K: no; solve-stage time/RSS only & Supplementary Table~\ref{tab:scaling} and main-text Figure~\ref{fig:scaling} \\
+Loans certificate and signed-difference re-audit & Same six Loans tables, reproduced in a separate subprocess & $\varepsilon=1$, seed $1001$, rel $10^{-9}$ with $K=768$ at $10^{-10}$ & K: $6/6$ & Table~\ref{tab:gapdetail} \\
+Unequal-table QP cross-check & Three domains $2\times3$, $3\times4$, $2\times3\times4$; $42$ cells, $24$ shared coordinates & $\varepsilon=1$; seed $1001$; rel $10^{-7}$ & Other: QP agreement $2.9\times10^{-10}$ & Section~\ref{sec:correctness} \\
+Four-method resource comparison & Synthetic instances, $4$ structures $\times$ $3$ sizes & n/a & n/a & Table~\ref{tab:methods} \\
+Approx-PGM convergence & Loans $K=64$; $64$ three-way tables & $\varepsilon=0.1,1.0,4.0$; seeds $1001,1002$; $10$–$3{,}000$ outer rounds & n/a & Figure~\ref{fig:convergence} \\
+Matrix-free tightened and segment certificates on Loans sizes & Loans $K=64$ to $1660$; $5{,}221$ to $10{,}229{,}870$ cells, including the ten-million-cell scale point & $\varepsilon=1$; seed $1001$; rel $10^{-7}$ & D: seven-size fields and segment radii; K/R: two $K=1660$ end-to-end audits & main-text Table~\ref{tab:t3plus}, Supplementary Table~\ref{tab:loans_segment} \\
+Restart ablation & Six scenarios, matrix-free no-momentum, un-restarted FISTA, and restarted FISTA & n/a, $3{,}000$ iterations & n/a & Representative S4/S6 trajectories in Supplementary Figure~\ref{fig:restart_zoom} \\
+Certificate trajectory & Six scenarios and six infeasible variants, small instances & rel $10^{-7}$ & D: twelve checkpoints per run & Table~\ref{tab:cert_trajectory} \\
+Stopping rule comparison & Same six scenarios, four stopping rules & rel $10^{-7}$ & K: acceptance monitored; D: stopping bounds & Table~\ref{tab:stopping} \\
+Published-data dual bound and precision budget & Six scenarios, $R_0$ and the iteration budget & rel $10^{-7}$ & D: $R_0$ bound valid on all six & Table~\ref{tab:r0} \\
+Numerical-output statistical corollary & Six scenarios, measured distance and the tighter and loose bounds & rel $10^{-7}$ & D: both bounds hold on all six & Table~\ref{tab:corollary} \\
+RMC message-passing pilot on the same input & Loans $K=64$; step size and inner-iteration sweeps & $\varepsilon=1$; $10$–$5{,}000$ outer rounds & Other: pilot failure recorded & Section~\ref{sec:cost} \\
+Compressed explicit-layout audit & Loans $K=64$--$1024$ dimension counts and deterministic perturbed-uniform $K=64,128$ QP checks & one deterministic seed; Clarabel & Other: deterministic QP/layout check & Section~\ref{sec:s53} \\
+Real-transcript compressed-QP comparison & Same Loans DP transcript for FT-JMP, star QP, and auxiliary QP at $K=64,128,256$ & $\varepsilon=1$, seed $1001$; process-isolated runs; Clarabel with SCS fallback & Other: QP feasibility, solution/objective differences, timing, and RSS & Table~\ref{tab:m6_real_qp}, Section~\ref{sec:s53} \\
+Cross-table query evaluation & Adult-56; one-, two-way, conditional, and path queries over ten seeds & $\varepsilon=0.1,1.0$; seeds $1001$--$1010$ & n/a & Table~\ref{tab:query}, Section~\ref{sec:s10} \\
+Solver timing and restart decomposition & Loans $K=64$ to $1024$ two-method benchmark and targeted $K=128,256,512$ Dykstra/FISTA/restarted-FISTA ablation & $\varepsilon=1$, seed $1001$; KKT threshold $10^{-7}$; two-hour cap & K: pass/cap residual recorded; D: distance bound and crossings & Supplementary Tables~\ref{tab:dykstra} and~\ref{tab:restart_ablation_r7}, main-text Figure~\ref{fig:restart}, Section~\ref{sec:s11} \\
+Consistency-preserving radial repair & NLTCS/Salary/Titanic, Adult-56, Loans-128 ten seeds, and one Loans-512 check & Paired-suite and Adult budgets as listed; Loans $\varepsilon=0.1$; seeds $1001$--$1010$ & Other: feasibility, overlap, and decomposition checks & Section~\ref{sec:radial-repair}; CSV archive \\
+Release-ready solver repair & Adult-56 ten seeds at two budgets, Loans $K=64,128,256,512$, and fresh NLTCS/Salary/Titanic 90-run gate & Adult $\varepsilon=0.1,1.0$; Loans $\varepsilon=1$, seed $1001$; NewDS $\varepsilon=0.1,1,4$, seeds $1001$--$1010$, rel $10^{-9}$ & R: final gate, nonnegative cells, $s_T$-normalized overlap and total scores, displacement, $L_1/n$ change, timing, and release TV & Supplementary Tables~\ref{tab:release_repair} and~\ref{tab:newds-release}, Sections~\ref{sec:s10} and~\ref{sec:radial-repair} \\
+Full $K=1660$ end-to-end release audits & Two Loans runs with $10{,}229{,}870$ cells, state reconstruction, six KKT residuals, segment certificates, and release repair & $\varepsilon=1$, seed $1001$, rel $10^{-7}$, one thread & K: six-residual pass; D: segment radii; R: release feasibility and displacement; RSS and wall time recorded & Tables~\ref{tab:m5_audit}--\ref{tab:loans_segment}, Section~\ref{sec:s10} \\
+Segment quadratic certificate & Six synthetic QP scenarios with canonical and perturbed trajectories & $T=100$; twelve trajectories; 144 checkpoints; Clarabel/SCS reference spread & D: current, segment, feasible-gap, and combined bounds & Table~\ref{tab:segment_cert}, Section~\ref{app:A5} \\
+Salary reversal decomposition & Salary $\varepsilon=1$, fifteen maximal cliques, ten shared-noise seeds & seeds $1001$--$1010$; FT-JMP rel $10^{-9}$ & Other: descriptive per-clique and leave-one-out diagnostics & Table~\ref{tab:salary_by_table}, Section~\ref{sec:salary-reversal} \\
+Unified metric coordinate audit & Deterministic binary workload and explicit small matrices & n/a & Other: algebraic metric and weight audit & Section~\ref{sec:grem-metric} \\
+\end{longtable}
+
+\end{landscape}
+
+
+The paired comparison and the unified benchmark use different data coverage, transcript generation, and aggregation protocols and remain separate rows. The uniform control is a genuine numerical tie across all $30$ budget-seed runs: every input has zero negative mass, the smallest cell is at least $109.1$, the maximum paired mean-$L_1$ difference is $1.11\times10^{-16}$, and the maximum cell-wise difference is $6.25\times10^{-13}$. It does not establish general equivalence of the two methods.
+
+\subsection{Code and output inventory}
+\label{sec:s-code-inventory}
+
+\begin{longtable}{@{}p{2.2cm}p{4.2cm}p{4.1cm}p{4.7cm}@{}}
+\caption{Locked data snapshots and preparation entry points. SHA-256 prefixes identify the committed encoded files; complete digests are pinned in the download verification script.}
+\label{tab:data-snapshots}\\
+\toprule
+Dataset & Public origin and preparation status & Locked analyzed snapshot & Selection and transcript entry \\
+\midrule
+\endfirsthead
+\multicolumn{4}{l}{\tablename~\thetable, continued}\\
+\toprule
+Dataset & Public origin and preparation status & Locked analyzed snapshot & Selection and transcript entry \\
+\midrule
+\endhead
+\bottomrule
+\multicolumn{4}{r}{\textit{Continued on next page}}\\
+\endfoot
+\bottomrule
+\endlastfoot
+NLTCS & National Long-Term Care Survey benchmark extract used in the DP synthetic-data literature, including AIM-style workflows~\cite{r3,r20}. The repository stores the inherited integer encoding; a separate raw-to-CSV script and unique upstream release URL are not recorded. & \path{data/nltcs.csv}; 21,574 rows and 16 binary attributes; SHA-256 prefix \texttt{1b8f091c6e6ab263}. & \path{audit/newds_transcript.py} selects 60 tables by grid-cell size and original combination index and constructs the AIM/GReM transcript. \\
+Salary & Salary benchmark table from the same DP-benchmark lineage. The inherited encoding retains a 501-category \path{first-name} domain, but the workload excludes that field. & \path{data/salary.csv}; 135,727 rows and 9 encoded attributes; SHA-256 prefix \texttt{1398fa4d1c2bd28a}. & \path{audit/newds_transcript.py} selects 15 tables and passes \path{exclude=frozenset(["first-name"])} during workload construction. \\
+Titanic & Titanic benchmark table from the same DP-benchmark lineage. The repository stores the inherited categorical encoding; the raw preparation script is not redistributed. & \path{data/titanic.csv}; 1,304 rows and 9 encoded attributes; SHA-256 prefix \texttt{858f614fe871d5ee}. & \path{audit/newds_transcript.py} selects 40 tables by the same deterministic rule. \\
+Adult & UCI Adult repository~\cite{r19}. The optional raw file is fetched from the UCI URL by \path{data/download_data.py --download-adult}. & \path{data/adult56_clean.csv}; 48,842 rows; SHA-256 prefix \texttt{160005d0a06ecf09}. The eight-column workload uses the local \path{adult_domain.json}. & Adult workload and query drivers are indexed by Table~\ref{tab:index}; the eight-column domain selection is preparation-specific. \\
+Loans & Public Lending Club \path{LoanStats} data and DPBench-style workload construction~\cite{r20}. Raw files and the derived \path{accepted_full.csv} are not redistributed. & No committed raw snapshot or checksum; derived scaling records are under \path{results/scale_results.jsonl}. & The public workload construction entry point is \path{audit/loans_workload.py}; raw DPBench-style preparation and the derived accepted table are not redistributed, as recorded in \path{data/README.md}. \\
+\end{longtable}
+
+Adult, Loans, NLTCS, Salary, and Titanic are public datasets. Table~\ref{tab:data-snapshots} records the analyzed snapshots, checksums, and preparation or workload-selection entry points. The repository verifies the committed encoded files and optionally downloads the raw Adult file; it does not claim to redistribute the raw NLTCS, Salary, Titanic, or Lending Club preparation pipelines. The FT-JMP solver, independent KKT verifier, QP reference, and all reproduction scripts are available in the public repository at \url{https://github.com/qsongcai/ft-jmp}, at commit \path{dbf7a5e781e2a4be1d4de97911bafa0167b09b32}, the identifiable software version to cite for the current scripts. Dependencies, seed mappings, per-suite commands, scripts, and output files are recorded in the repository README and indexed by Table~\ref{tab:index}; \path{data/download_data.py} verifies the committed checksums and optionally downloads raw Adult data. The matrix-free verifier, KKT reference, regression tests, QP comparisons, radial and release audits, Salary decomposition, and TSTR scorer are under \path{audit/} and \path{experiments/}. The full $K=1660$ state pickle is regenerated by \path{audit/m5_full_audit_loans.py}. The DP transcript step uses the AIM with GReM implementation from the separate public \path{tens_daderp} project at \url{https://github.com/Miguel-Fuentes/tens_daderp}. The recorded reproduction checkout is commit \path{30dd906513eeddf5ecdd98b5669290ca8ebc9438}. The eight-attribute Adult-56 domain selection and other preparation details are recorded with the data scripts. Detailed host, shell, transfer, cache, and commit-history records are retained in repository provenance files. Cell counts use the per-table grid-cell sum of the main-manuscript setup.
+
+\bibliography{references}
+
+\end{document}

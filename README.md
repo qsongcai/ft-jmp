@@ -26,7 +26,19 @@ audit/                  independent verification and analysis scripts
   results/              evidence tables and the figures generated from them
 data/                   ready-to-use encoded datasets, checksums, download script
 results/                measured transcripts consumed by the analysis scripts
+manuscript/             submission LaTeX source and the figures used in the paper
 ```
+
+## Manuscript source
+
+The LaTeX source for the manuscript and supplementary material is in
+[`manuscript/`](manuscript/). The final paper figures are in
+[`manuscript/figures/`](manuscript/figures/). Some of the same generated figures
+are also retained under `audit/results/figures/` with analysis-stage filenames.
+
+Run `bash manuscript/build_all.sh` to compile the submission manuscript,
+supplementary material, Highlights, and cover letter. The build performs the
+alternating passes required by the cross-document references.
 
 ## Quick start
 
