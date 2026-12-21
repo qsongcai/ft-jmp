@@ -25,11 +25,13 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[0]
 CHAT_ROOT = HERE.parents[1]
-EXP_DIR = CHAT_ROOT / "exp_ftjmp"
-UPSTREAM = CHAT_ROOT / "tens_daderp"
+DEFAULT_EXP_DIR = CHAT_ROOT / "exp_ftjmp"
+DEFAULT_UPSTREAM = CHAT_ROOT / "tens_daderp"
 
-os.environ.setdefault("AIM_DADERP_PATH", str(UPSTREAM))
-os.environ.setdefault("FTJMP_LOANS_DATA_DIR", str(EXP_DIR))
+UPSTREAM = Path(os.environ.setdefault(
+    "AIM_DADERP_PATH", str(DEFAULT_UPSTREAM)))
+EXP_DIR = Path(os.environ.setdefault(
+    "FTJMP_LOANS_DATA_DIR", str(DEFAULT_EXP_DIR)))
 
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(ROOT))
@@ -39,6 +41,7 @@ from ftjmp.solver import FTJMP  # noqa: E402
 from ftjmp.postprocess import (  # noqa: E402
     apply_per_table,
     overlap_discrepancies,
+    overlap_l1_values,
     simplex_project,
     utility,
 )
@@ -51,7 +54,9 @@ FIELDNAMES = [
     "clip_negative_mass", "clip_correction_l2", "clip_status",
     "min_before", "min_after",
     "negative_cells_before", "negative_cells_after", "overlap_before",
-    "overlap_after", "total_error_before", "total_error_after",
+    "overlap_after", "overlap_l1_after", "overlap_gate_scale",
+    "overlap_gate_after", "overlap_l1_over_n_after",
+    "total_error_before", "total_error_after",
     "mean_l1_before", "mean_l1_release", "mean_l1_delta",
     "mean_l2_before", "mean_l2_release", "displacement_l2",
     "displacement_over_n", "relative_displacement",
@@ -86,8 +91,19 @@ def negative_count(tables):
 
 
 def overlap_max(tables, cols, n):
+    """Benchmark one-/two-way overlap L1 discrepancy divided by true n."""
     values = overlap_discrepancies(tables, cols, n)
     return float(np.max(values)) if len(values) else 0.0
+
+
+def overlap_l1_max(tables, cols):
+    """Maximum raw marginal L1 mismatch over all exact pairwise overlaps."""
+    values = overlap_l1_values(tables, cols, max_order=None)
+    return float(np.max(values)) if len(values) else 0.0
+
+
+def release_scale(T):
+    return max(1.0, abs(float(T)))
 
 
 def total_error_max(tables, T):
@@ -101,18 +117,24 @@ RELEASE_TOTAL_REL_TOL = 1e-8
 def validate_release(
     tables,
     cols,
-    n,
     T,
     overlap_tol=RELEASE_OVERLAP_TOL,
     total_rel_tol=RELEASE_TOTAL_REL_TOL,
 ):
-    """Final serialization gate after every clip and rescaling step."""
+    """Final serialization gate after every clip and rescaling step.
+
+    The gate uses only the released candidate, the released target total T,
+    public column metadata, and fixed numerical thresholds.  The offline
+    record count n is deliberately not an argument: L1/n diagnostics are
+    evaluation metrics rather than release acceptance criteria.
+    """
     min_value = min_cell(tables)
     negative_cells = negative_count(tables)
-    overlap = overlap_max(tables, cols, n)
+    overlap_l1 = overlap_l1_max(tables, cols)
+    gate_scale = release_scale(T)
+    overlap_gate = overlap_l1 / gate_scale
     total_abs = total_error_max(tables, T)
-    total_scale = max(1.0, abs(float(T)))
-    total_rel = total_abs / total_scale
+    total_rel = total_abs / gate_scale
     all_finite = all(bool(np.all(np.isfinite(a))) for a in tables.values())
 
     failures = []
@@ -120,7 +142,7 @@ def validate_release(
         failures.append("negative_cells_after_final_clip")
     if not all_finite:
         failures.append("non_finite_cells")
-    if overlap > overlap_tol:
+    if overlap_gate > overlap_tol:
         failures.append("overlap_tolerance_exceeded")
     if total_rel > total_rel_tol:
         failures.append("total_tolerance_exceeded")
@@ -128,7 +150,9 @@ def validate_release(
     return {
         "min_after": min_value,
         "negative_cells_after": negative_cells,
-        "overlap_after": overlap,
+        "overlap_l1_after": overlap_l1,
+        "overlap_gate_scale": gate_scale,
+        "overlap_gate_after": overlap_gate,
         "total_error_after": total_abs,
         "total_error_rel": total_rel,
         "release_accepted": not failures,
@@ -277,7 +301,8 @@ def evaluate_run(dataset, epsilon, seed, q, T, true, n, cols, domain,
     utility_release = utility(z_release, true, n)
     displacement = flatten_diff_norm(z_release, z)
     norm_z = flatten_norm(z)
-    release_gate = validate_release(z_release, cols, n, T)
+    release_gate = validate_release(z_release, cols, T)
+    overlap_n_after = overlap_max(z_release, cols, n)
 
     row = {
         "dataset": dataset,
@@ -305,7 +330,8 @@ def evaluate_run(dataset, epsilon, seed, q, T, true, n, cols, domain,
         "negative_cells_before": negative_count(z),
         "negative_cells_after": negative_count(z_release),
         "overlap_before": overlap_max(z, cols, n),
-        "overlap_after": overlap_max(z_release, cols, n),
+        "overlap_after": overlap_n_after,
+        "overlap_l1_over_n_after": overlap_n_after,
         "total_error_before": total_error_max(z, T),
         "total_error_after": total_error_max(z_release, T),
         "mean_l1_before": utility_before["mean_l1"],
@@ -365,8 +391,9 @@ def loans_run(epsilon, seed, K):
         import pandas as pd
         from tens_daderp.tens_query import ShapeManager
         from tens_daderp.measurement import get_marg
+        from loans_transcript import LOANS_DATA
 
-        df = pd.read_csv(EXP_DIR / "loans_orig.csv")
+        df = pd.read_csv(LOANS_DATA / "loans_orig.csv")
         domain_for_shape = {c: domain[c] for c in cols}
         shape_manager = ShapeManager(domain_for_shape, cols)
         X = df.values

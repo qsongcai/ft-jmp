@@ -12,9 +12,12 @@ install:
 checksum:
 	$(PYTHON) data/download_data.py
 
-# Five self-contained regression scenarios with the independent KKT verifier
+# Self-contained regression, degenerate-branch, and exact segment-bound checks
 test:
 	$(PYTHON) audit/regression_tests.py
+	$(PYTHON) audit/test_degenerate_branches.py
+	$(PYTHON) audit/test_segment_joint_release_bound.py
+	$(PYTHON) audit/test_release_final_gate.py
 
 # Independent high-precision QP reference (CLARABEL and SCS)
 qp:

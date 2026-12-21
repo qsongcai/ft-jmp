@@ -83,8 +83,14 @@ def certify(solver, z, q, eta, T, threshold=1e-7):
     else:
         residual = {C: z[C] - q[C] - eta[C] for C in z}
         adj = solver.adjoint(residual)
-        stationarity = max(float(np.abs(adj[S]).max())
-                           for S in adj if S != frozenset())
+        free_residuals = [
+            float(np.abs(adj[S]).max())
+            for S in adj if S != frozenset() and adj[S].size > 0
+        ]
+        # A workload with no free contrast coordinates has only the
+        # fixed-total direction.  Stationarity on that empty free space is
+        # vacuous and is absorbed by the equality multiplier.
+        stationarity = max(free_residuals, default=0.0)
 
     # Documented scales. Primal cell magnitudes grow with the published total,
     # so KKT residuals are reported both in absolute terms and normalized by

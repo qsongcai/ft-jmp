@@ -14,11 +14,13 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[0]
 CHAT_ROOT = HERE.parents[1]
-EXP_DIR = CHAT_ROOT / "exp_ftjmp"
-UPSTREAM = CHAT_ROOT / "tens_daderp"
+DEFAULT_EXP_DIR = CHAT_ROOT / "exp_ftjmp"
+DEFAULT_UPSTREAM = CHAT_ROOT / "tens_daderp"
 
-os.environ.setdefault("AIM_DADERP_PATH", str(UPSTREAM))
-os.environ.setdefault("FTJMP_LOANS_DATA_DIR", str(EXP_DIR))
+UPSTREAM = Path(os.environ.setdefault(
+    "AIM_DADERP_PATH", str(DEFAULT_UPSTREAM)))
+EXP_DIR = Path(os.environ.setdefault(
+    "FTJMP_LOANS_DATA_DIR", str(DEFAULT_EXP_DIR)))
 
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(ROOT))
@@ -32,7 +34,6 @@ from ftjmp.postprocess import (  # noqa: E402
 )
 from radial_repair_qp import affine_project, negative_rho  # noqa: E402
 
-sys.path.append(str(EXP_DIR))
 from loans_transcript import run_loans_transcript  # noqa: E402
 
 

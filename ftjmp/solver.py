@@ -38,7 +38,11 @@ class FTJMP:
         for k in (1, 2, 3):
             for comb in combinations(cols, k):
                 S = frozenset(comb)
-                if any(S <= C for C in workload):
+                # A singleton-domain attribute has a zero-dimensional Helmert
+                # contrast block.  Its only coordinate is the fixed-total mean,
+                # so it must not enter tensor contractions or stationarity.
+                if (any(S <= C for C in workload)
+                        and all(domain[a] > 1 for a in S)):
                     self.blocks.append(S)
 
         self.block_shape = {}

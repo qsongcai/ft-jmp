@@ -37,20 +37,34 @@ def _sum_to(tab, cols, C, J):
     return tab.sum(axis=axes)
 
 
-def overlap_discrepancies(tables, cols, n):
-    """返回所有共有一、二维子边际的归一化 L1 差异列表（除以 n）。"""
+def overlap_l1_values(tables, cols, max_order=2):
+    """Return raw L1 differences on exact pairwise shared marginals.
+
+    ``max_order=2`` reproduces the benchmark diagnostic over one- and
+    two-way intersections.  ``max_order=None`` checks every exact pairwise
+    intersection used by the release gate.  Coarser marginals implied by an
+    exact intersection are not enumerated separately.
+    """
     out = []
     keys = list(tables.keys())
     for i in range(len(keys)):
         for k in range(i + 1, len(keys)):
             C, Cp = keys[i], keys[k]
             J = C & Cp
-            if not J or len(J) > 2:
+            if not J or (max_order is not None and len(J) > max_order):
                 continue
             m1 = _sum_to(tables[C], cols, C, J)
             m2 = _sum_to(tables[Cp], cols, Cp, J)
-            out.append(float(np.abs(m1 - m2).sum()) / n)
+            out.append(float(np.abs(m1 - m2).sum()))
     return np.array(out)
+
+
+def overlap_discrepancies(tables, cols, n):
+    """Return benchmark overlap L1 discrepancies normalized by true n."""
+    values = overlap_l1_values(tables, cols, max_order=2)
+    if len(values) == 0:
+        return values
+    return values / n
 
 
 def utility(tables, true, n):

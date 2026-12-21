@@ -43,19 +43,9 @@ from compressed_constraint_model import build_auxiliary, build_star  # noqa: E40
 from ftjmp.solver import FTJMP  # noqa: E402
 from ftjmp.postprocess import overlap_discrepancies  # noqa: E402
 from loans_transcript import run_loans_transcript  # noqa: E402
+from m6_fields import FIELDS  # noqa: E402
 
 RESULT_DIR = HERE / "results" / "m6_real_transcript_v1"
-FIELDS = [
-    "K", "epsilon", "seed", "method", "selected", "attempt_index",
-    "n_attempts", "qp_solver", "qp_tolerance", "status", "passed_equivalence",
-    "selection_reason", "build_s", "solve_s", "wall_s", "method_wall_s",
-    "iterations", "objective", "equality_residual", "nonneg_violation",
-    "normalized_equality", "normalized_nonneg", "overlap_l1_over_n",
-    "max_abs_z_diff_vs_ft", "normalized_z_diff_vs_ft",
-    "objective_diff_vs_ft", "objective_relative_diff_vs_ft",
-    "ft_max_normalized_kkt", "ft_iterations", "ft_solve_s",
-    "rows", "columns", "nnz", "peak_rss_mib", "error",
-]
 
 
 def flatten_tables(tables, workload):

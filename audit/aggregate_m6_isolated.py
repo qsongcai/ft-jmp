@@ -9,7 +9,7 @@ from pathlib import Path
 
 ORIGINAL_CWD = Path.cwd()
 
-from m6_real_transcript_qp import FIELDS  # noqa: E402
+from m6_fields import FIELDS  # noqa: E402
 
 
 def load_selected(path: Path, method: str) -> dict:

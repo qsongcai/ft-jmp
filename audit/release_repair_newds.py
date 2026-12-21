@@ -65,6 +65,8 @@ FIELDNAMES = [
     "utility_l1_delta_release_minus_affine",
     "movement_mean_l1_over_n", "movement_max_table_l1_over_n",
     "overlap_solver", "overlap_affine", "overlap_release",
+    "overlap_l1_release", "overlap_gate_scale", "overlap_gate_score",
+    "overlap_l1_over_n_release",
     "total_error_solver", "total_error_affine", "total_error_release",
     "min_solver", "min_affine", "min_release",
     "negative_cells_solver", "negative_cells_affine",
@@ -151,7 +153,8 @@ def evaluate_run(dataset, epsilon, seed, solver_rel=1e-9):
     )
     solver_feas = feasibility_counts(z_solver, T, cols, n)
     affine_feas = feasibility_counts(z_affine, T, cols, n)
-    release_gate = validate_release(z_release, cols, n, T)
+    release_gate = validate_release(z_release, cols, T)
+    overlap_n_release = overlap_max(z_release, cols, n)
 
     solver_beats_simplex = (
         utility_solver["mean_l1"] < utility_simplex["mean_l1"]
@@ -206,7 +209,11 @@ def evaluate_run(dataset, epsilon, seed, solver_rel=1e-9):
         "movement_max_table_l1_over_n": movement_max,
         "overlap_solver": solver_feas["overlap"],
         "overlap_affine": affine_feas["overlap"],
-        "overlap_release": release_gate["overlap_after"],
+        "overlap_release": release_gate["overlap_gate_after"],
+        "overlap_l1_release": release_gate["overlap_l1_after"],
+        "overlap_gate_scale": release_gate["overlap_gate_scale"],
+        "overlap_gate_score": release_gate["overlap_gate_after"],
+        "overlap_l1_over_n_release": overlap_n_release,
         "total_error_solver": solver_feas["total_error"],
         "total_error_affine": affine_feas["total_error"],
         "total_error_release": release_gate["total_error_after"],
